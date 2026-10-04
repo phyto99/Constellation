@@ -2476,13 +2476,43 @@ Based on the strategy description above, generate the complete JSON configuratio
 
         let latestRoomsData = [];
 
-        // Set when the Activity's Manage button opened this panel for a
-        // specific room it already knows we're in — jump straight to that
-        // room's settings the moment it shows up in a real rooms list,
-        // instead of making the host find it again or wait on the resume
-        // banner. One-time: cleared after firing once, so clicking around
-        // to a different room afterward doesn't keep snapping back.
-        let pendingManageRoomId = new URLSearchParams(location.search).get('manageRoomId');
+        // Set when the Activity's Manage button asks for a specific room that
+        // isn't in the rooms list yet — jump straight to that room's settings
+        // the moment it shows up, instead of making the host find it again or
+        // wait on the resume banner. One-time: cleared after firing once, so
+        // clicking around to a different room afterward doesn't keep snapping
+        // back.
+        let pendingManageRoomId = null;
+
+        // ── Embedded in the Craetio shell (index.html) ──────────────────────
+        // The shell loads this page once and only hides/shows it afterwards,
+        // so everything here (AdminRoom connection, selected room, half-edited
+        // settings) survives close/reopen. It tells us what to show by message
+        // rather than reloading us with a query string:
+        //   craetio:create  → back to the "new game" view
+        //   craetio:manage  → open that room's settings
+        function manageRoom(roomId) {
+            if (latestRoomsData.some(r => r.roomId === roomId)) {
+                selectRoom(roomId);
+                pendingManageRoomId = null;
+            } else {
+                pendingManageRoomId = roomId; // updateRoomsList() fires it when the room arrives
+            }
+        }
+        window.addEventListener('message', (e) => {
+            if (window.parent === window || e.source !== window.parent) return;
+            const msg = e.data || {};
+            if (msg.type !== 'craetio:create' && msg.type !== 'craetio:manage') return;
+            // Reopened pages can be left on another panel (Alpha track, maps…) — start from the games view.
+            if (window.AdminShell) AdminShell.back();
+            if (msg.type === 'craetio:create') deselectRoom();
+            else if (msg.roomId) manageRoom(msg.roomId);
+        });
+        // After 'load', not at parse time: deselectRoom() and the panels it
+        // touches must exist before the shell's first message lands.
+        window.addEventListener('load', () => {
+            if (window.parent !== window) window.parent.postMessage({ type: 'craetio:admin_ready' }, '*');
+        });
 
         function updateRoomsList(rooms) {
             latestRoomsData = rooms || [];

@@ -8642,14 +8642,22 @@
                     this.roomId = roomId;
                     this.client = new Colyseus.Client(this.serverUrl);
 
-                    // Try to join the specific room
+                    // Embedded in the Craetio shell, this page is the player's one
+                    // seat: the shell passes who they are (?name=&avatar=, from
+                    // Discord) and reads this seat back instead of joining again.
+                    const shellId = new URLSearchParams(location.search);
                     this.room = await this.client.joinById(roomId, {
-                        name: localStorage.getItem('playerName') || `Player ${Date.now().toString().slice(-6)}`
+                        name: shellId.get('name') || localStorage.getItem('playerName') || `Player ${Date.now().toString().slice(-6)}`,
+                        avatarUrl: shellId.get('avatar') || ''
                     });
 
                     this.setupRoomListeners();
                     this.isConnected = true;
                     this.reconnectAttempts = 0;
+
+                    // Hand the seat to the shell (same origin, so it can use this Room directly).
+                    window.craetioRoom = this.room;
+                    if (window.parent !== window) window.parent.postMessage({ type: 'craetio:seat', roomId }, '*');
 
                     console.log('Successfully connected to game room');
                     this.updateConnectionStatus(true);
@@ -8670,7 +8678,12 @@
                     this.updateConnectionStatus(false);
 
                     if (error.message.includes('not found')) {
-                        alert('Game room not found. Please check the URL or create a new game.');
+                        // Embedded: let the shell close the lobby quietly (alerts are unreliable in the Discord webview).
+                        if (window.parent !== window) {
+                            window.parent.postMessage({ type: 'craetio:seat_failed', roomId }, '*');
+                        } else {
+                            alert('Game room not found. Please check the URL or create a new game.');
+                        }
                     } else {
                         this.handleDisconnection();
                     }
@@ -8689,13 +8702,21 @@
                 });
 
                 // Listen for game messages
+                // This server doesn't sync room.state to clients, so the shell can't
+                // tell a round has begun from the room — we tell it (lobby → play mode).
+                const tellShell = (state) => {
+                    if (window.parent !== window) window.parent.postMessage({ type: 'craetio:game_state', state }, '*');
+                };
+
                 this.room.onMessage('game_started', (data) => {
                     console.log('Game started:', data);
+                    tellShell('playing');
                     this.handleGameStart(data);
                 });
 
                 this.room.onMessage('settings_update', (data) => {
                     console.log('Settings updated from server:', data);
+                    window.craetioLastSettings = data; // the shell reads this if it adopted the seat after the join-time message
                     this.handleSettingsUpdate(data);
                 });
 
@@ -8763,6 +8784,7 @@
 
                 this.room.onMessage('game_ended', (data) => {
                     console.log('🎉 Game ended:', data);
+                    tellShell('ended');
                     this.handleGameEnd(data);
                 });
 
@@ -9763,8 +9785,13 @@
                     playerNameInput.placeholder = `Player ${gameClientManager.room.sessionId.substring(0, 6)}`;
                 }
 
+                // A name from the shell (Discord identity) is who this player is — show
+                // it, don't let an old saved name or a stray edit replace it.
+                const shellName = new URLSearchParams(location.search).get('name');
+                if (shellName) playerNameInput.readOnly = true;
+
                 // Load saved name from localStorage
-                const savedName = localStorage.getItem('playerName');
+                const savedName = shellName || localStorage.getItem('playerName');
                 if (savedName) {
                     playerNameInput.value = savedName;
                     // Send the saved name to server immediately
