@@ -8702,8 +8702,9 @@
                 });
 
                 // Listen for game messages
-                // This server doesn't sync room.state to clients, so the shell can't
-                // tell a round has begun from the room — we tell it (lobby → play mode).
+                // Tell the shell a round has begun (lobby → play mode). This page is
+                // what receives game_started — including the late-join replay after
+                // a mid-round refresh — so the shell needn't infer it from room.state.
                 const tellShell = (state) => {
                     if (window.parent !== window) window.parent.postMessage({ type: 'craetio:game_state', state }, '*');
                 };
