@@ -11,6 +11,10 @@ const ledger = require('./ledger');
 const compiler = require('./compiler');
 const axios = require('axios');
 const Teams = require('./lib/teams');
+const { Player, RoomState } = require('./lib/room-state');
+const { BaseGameRoom } = require('./lib/base-game-room');
+const GeobridgeRoom = require('./games/geobridge/room');
+const C4DRoom = require('./games/c4d/room');
 const { StarSchema, TeamSchema, GameStateSchema } = require('./game-schema');
 const WebSocket = require('ws');
 
@@ -988,52 +992,6 @@ app.put('/api/dossier/challenges/:id/respond', (req, res) => {
     } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-// Schema definitions
-class Player extends Schema {
-    constructor() {
-        super();
-        this.id = '';
-        this.name = '';
-        this.team = null;
-        this.ready = false;
-        this.connected = true;
-        this.connectedAt = 0;
-        this.isHost = false;
-        this.isBot = false;
-        this.avatarUrl = '';
-        this.afk = false;
-    }
-}
-
-type('string')(Player.prototype, 'id');
-type('string')(Player.prototype, 'name');
-type('number')(Player.prototype, 'team');
-type('boolean')(Player.prototype, 'ready');
-type('boolean')(Player.prototype, 'connected');
-type('number')(Player.prototype, 'connectedAt');
-type('string')(Player.prototype, 'studentId');
-type('number')(Player.prototype, 'movesLeft');
-type('boolean')(Player.prototype, 'isBot');
-type('string')(Player.prototype, 'avatarUrl');
-type('boolean')(Player.prototype, 'afk');
-
-class RoomState extends Schema {
-    constructor() {
-        super();
-        this.players = new MapSchema();
-        this.gameState = 'waiting';
-        this.teams = new MapSchema();
-        this.hostId = '';
-        this.game = new GameStateSchema(); // Add game state
-    }
-}
-
-type({ map: Player })(RoomState.prototype, 'players');
-type('string')(RoomState.prototype, 'gameState');
-type({ map: 'any' })(RoomState.prototype, 'teams');
-type('string')(RoomState.prototype, 'hostId');
-type(GameStateSchema)(RoomState.prototype, 'game');
-
 // ── Behavioral signal derivation (pure functions — no class dependencies) ─────
 
 // Phase 1 signal: classify player's dominant movement strategy
@@ -1280,10 +1238,10 @@ class ConstellationRoom extends Room {
                         this.setMetadata({ ...this.metadata, isPrivate: this.isPrivate });
                         this.updateAdminRoom();
                     } else if (msg.type === 'force_dispose') {
-                        // lock and disconnect all clients, the room will auto-dispose
-                        this.locked = true;
+                        // lock, send everyone out, then dispose: autoDispose is off, so the room will not do it itself
+                        this.lock();
                         this.clients.forEach((c) => { try { c.leave(1000); } catch (e) { console.error('Error forcing client leave:', e); } });
-                        setTimeout(() => this.updateAdminRoom(), 200);
+                        setTimeout(() => this.disconnect(), 200);
                     } else if (msg.type === 'assign_team') {
                         // Only allow team assignment when game is waiting (not started)
                         if (this.state.gameState !== 'waiting') {
@@ -1413,6 +1371,7 @@ class ConstellationRoom extends Room {
 
                                 // Broadcast update to all clients in the room
                                 this.broadcast('settings_update', { config: this.gameConfig });
+                                this.updateAdminRoom(); // the admin panel reads its settings from this
                                 console.log(`📤 Broadcast settings to room ${this.roomId}, customMap:`, this.gameConfig.customMap ? `exists (${this.gameConfig.customMap.stars?.length || 0} stars)` : 'null');
                             };
 
@@ -2205,12 +2164,12 @@ class ConstellationRoom extends Room {
         // Allow admin-side deletion by forcing all clients to leave (room will auto-dispose)
         this.onMessage('force_dispose', () => {
             try {
-                this.locked = true;
-                // Disconnect all clients
+                this.lock();
+                // Disconnect all clients, then dispose (autoDispose is off)
                 this.clients.forEach((c) => {
                     try { c.leave(1000); } catch (e) { console.error('Error forcing client leave:', e); }
                 });
-                setTimeout(() => this.updateAdminRoom(), 200);
+                setTimeout(() => this.disconnect(), 200);
             } catch (e) {
                 console.error('Failed to force dispose room:', e);
             }
@@ -3340,8 +3299,9 @@ class GoladRoom extends Room {
 
     onJoin(client, options) {
         const isAdmin   = !!(options && options.isAdmin);
-        const assigned  = [...this.playerTeams.values()].filter(t => t >= 0).length;
-        const teamIndex = isAdmin ? -1 : (assigned < 2 ? assigned : -1);
+        const taken     = new Set([...this.playerTeams.values()].filter(t => t >= 0));
+        const free      = [0, 1].find(t => !taken.has(t));      // the lowest seat nobody holds
+        const teamIndex = isAdmin ? -1 : (free !== undefined ? free : -1);
         this.playerTeams.set(client.sessionId, teamIndex);
 
         client.send('assigned_team', {
@@ -3603,7 +3563,10 @@ class GoladRoom extends Room {
         });
     }
 
-    onLeave(client) {}
+    onLeave(client) {
+        this.playerTeams.delete(client.sessionId); // free the seat, so a refresh or a newcomer can take it
+        this.refreshMetadata();                    // and tell the admin panel
+    }
 
     onDispose() {
         if (this.presence) this.presence.unsubscribe(`room_${this.roomId}`);
@@ -3616,6 +3579,7 @@ class CentauriRoom extends Room {
     onCreate(options) {
         console.log('CentauriRoom created:', options.name || options.roomId);
         this.autoDispose = false;
+        this.maxClients = options.maxPlayers || 20; // the registry's Centauri maxPlayers; was unlimited
         this.creatorSecret = options.creatorSecret || null;
         this.players   = [];   // { sessionId, peerId, teamId, name }
         this.nextPeerId = 1;
@@ -3645,6 +3609,13 @@ class CentauriRoom extends Room {
                 this.isPrivate = !!data.isPrivate;
                 this.setMetadata({ ...this.metadata, isPrivate: this.isPrivate });
                 this._publishAdminUpdate();
+            }
+            if (data.type === 'force_dispose') {
+                this.disconnect(); // autoDispose is off: without this an admin delete left the room running
+            }
+            if (data.type === 'kick_player') {
+                const target = this.clients.find(c => c.sessionId === data.playerId);
+                if (target) target.leave(1000);
             }
             if (data.type === 'update_settings') {
                 const s = data.settings;
@@ -4117,554 +4088,6 @@ app.use(express.static(path.join(__dirname), { index: false }));
 // Server setup
 const server = createServer(app);
 const gameServer = new Server({ server, express: app });
-
-// ── BaseGameRoom ──────────────────────────────────────────────────────────────
-// All game rooms extend this.  Subclass only needs to implement:
-//   getPlayers()    → [{id, sessionId, name, ...}]
-//   getConfig()     → current settings object
-//   getPhase()      → string phase name  ('waiting' | 'playing' | ...)
-//   applySettings(s) → mutate internal config from admin update_settings message
-//
-// Then call super.onCreate(options) and super.onJoin/onLeave.
-class BaseGameRoom extends Room {
-    // ── Subclass interface ────────────────────────────────────────────────────
-    getPlayers()      { return this.clients.map(c => ({ id: c.sessionId, sessionId: c.sessionId })); }
-    getConfig()       { return {}; }
-    getPhase()        { return this.state?.gameState || 'waiting'; }
-    applySettings(_s) {}
-    // Join-list player summary. Default has no color concept to draw from —
-    // override where the subclass actually has team colors (see C4DRoom).
-    getColoredPlayers() { return this.getPlayers().map(p => ({ name: p.name, color: null })); }
-
-    // ── Base lifecycle ────────────────────────────────────────────────────────
-    onCreate(_options) {
-        this.isPrivate = !!_options.isPrivate;
-        this.creatorSecret = _options.creatorSecret || null;
-        this._setupBasePresence();
-    }
-
-    onJoin(_client, _options) {
-        this._publishAdminUpdate();
-    }
-
-    onLeave(_client, _consented) {
-        this._publishAdminUpdate();
-    }
-
-    // ── Presence handlers shared by all rooms ─────────────────────────────────
-    // Handles: force_dispose, update_settings (delegates to applySettings)
-    // Subclass can call this.presence.subscribe() again for game-specific messages.
-    _setupBasePresence() {
-        if (!this.presence) return;
-        this.presence.subscribe(`room_${this.roomId}`, (msg) => {
-            if (!msg?.type) return;
-            if (this.creatorSecret && msg.creatorSecret !== this.creatorSecret) return;
-            if (msg.type === 'force_dispose') {
-                this.disconnect();
-            } else if (msg.type === 'set_private') {
-                this.isPrivate = !!msg.isPrivate;
-                if (typeof this._refreshMeta === 'function') this._refreshMeta();
-                else this.setMetadata({ ...this.metadata, isPrivate: this.isPrivate });
-                this._publishAdminUpdate();
-            } else if (msg.type === 'update_settings' && msg.settings) {
-                this.applySettings(msg.settings);
-                this.broadcast('settings_update', { config: this.getConfig() });
-                this._publishAdminUpdate();
-            }
-        });
-    }
-
-    // ── Admin sync ────────────────────────────────────────────────────────────
-    _publishAdminUpdate() {
-        if (!this.presence) return;
-        this.setMetadata({ ...this.metadata, players: this.getColoredPlayers() });
-        this.presence.publish('admin_update', {
-            roomId:      this.roomId,
-            players:     this.getPlayers(),
-            state:       this.getPhase(),
-            playerCount: this.clients.length,
-            metadata:    this.metadata || {},
-            config:      this.getConfig(),
-        });
-    }
-}
-
-// ── Geobridge room ────────────────────────────────────────────────────────────
-class GeobridgeRoom extends BaseGameRoom {
-    // ── BaseGameRoom interface ────────────────────────────────────────────────
-    getPlayers() {
-        return this.playerSlots
-            .map((sessionId, i) => sessionId ? {
-                id: sessionId, sessionId,
-                name: `Player ${i + 1}`,
-                connected: this.geoState?.players[i]?.connected ?? true,
-            } : null)
-            .filter(Boolean);
-    }
-    getConfig()  { return this.settings; }
-    getPhase()   { return this.geoState?.phase || 'lobby'; }
-    applySettings(s) { Object.assign(this.settings, s); }
-
-    onCreate(options) {
-        super.onCreate(options);
-        this.maxClients = options.maxPlayers || 3;
-        this.autoDispose = false;
-        this.settings = {
-            timerDuration: 10, biddingTimerDuration: 20, playTimerDuration: 20,
-            cardsToPlay: 8, extraCards: 2, numRounds: 3,
-            eclipseEnabled: true, alliancePenaltyAmount: 5, bidPenaltyAmount: 20,
-            ...(options.settings || {}),
-            // Accept flat options from admin panel (adapter sends top-level keys)
-            ...(options.timerDuration        !== undefined ? { timerDuration:        options.timerDuration }        : {}),
-            ...(options.biddingTimerDuration !== undefined ? { biddingTimerDuration: options.biddingTimerDuration } : {}),
-            ...(options.playTimerDuration    !== undefined ? { playTimerDuration:    options.playTimerDuration }    : {}),
-            ...(options.cardsToPlay          !== undefined ? { cardsToPlay:          options.cardsToPlay }          : {}),
-            ...(options.extraCards           !== undefined ? { extraCards:           options.extraCards }           : {}),
-            ...(options.numRounds            !== undefined ? { numRounds:            options.numRounds }            : {}),
-            ...(options.eclipseEnabled       !== undefined ? { eclipseEnabled:       options.eclipseEnabled }       : {}),
-            ...(options.alliancePenaltyAmount!== undefined ? { alliancePenaltyAmount:options.alliancePenaltyAmount}: {}),
-            ...(options.bidPenaltyAmount     !== undefined ? { bidPenaltyAmount:     options.bidPenaltyAmount }     : {}),
-        };
-        this.playerSlots = [null, null, null]; // slot index → sessionId
-        this._handResolved = false;
-        this.geoState = {
-            phase: 'lobby',
-            players: [null, null, null],
-            currentPlayer: 0,
-            playerCountries: { player1: [], player2: [], player3: [] },
-            claimedCountries: { player1: [], player2: [], player3: [] },
-            biddingCurrentBidderIdx: 0,
-            biddingHighBid: null,
-            biddingConsecPasses: 0,
-            biddingWinner: null,
-            biddingLog: [],
-            eclipseRegion: 'Europe',
-            playedCards: {},
-            playCurrentPlayer: 0,
-            playRoundWinner: null,
-            playRoundsCompleted: 0,
-            currentRound: 1,
-            handsWon: { player1: 0, player2: 0, player3: 0 },
-            alliancesSent: {},
-            alliancePenalties: { player1: 0, player2: 0, player3: 0 },
-            bidPenalties: { player1: 0, player2: 0, player3: 0 },
-        };
-        this.onMessage('selectCountry', this._onSelectCountry.bind(this));
-        this.onMessage('bid',           this._onBid.bind(this));
-        this.onMessage('pass',          this._onPass.bind(this));
-        this.onMessage('playCard',      this._onPlayCard.bind(this));
-        this.onMessage('resolveHand',   this._onResolveHand.bind(this));
-        this.onMessage('alliance',      this._onAlliance.bind(this));
-        this.setMetadata({ gameType: 'geobridge', sessionCode: options.sessionCode || null, discordInstanceId: options.discordInstanceId || null, isPrivate: this.isPrivate, isLocked: !!this.creatorSecret, createdAt: new Date().toISOString() });
-    }
-
-    onJoin(client, options) {
-        const slot = this.playerSlots.findIndex(s => s === null);
-        if (slot === -1) { client.leave(); return; }
-        this.playerSlots[slot] = client.sessionId;
-        this.geoState.players[slot] = { sessionId: client.sessionId, connected: true };
-        console.log(`Geobridge: slot ${slot} joined (${client.sessionId})`);
-        client.send('joined', { playerIdx: slot, state: this.geoState, settings: this.settings });
-        this.broadcast('stateUpdate', { state: this.geoState, settings: this.settings }, { except: client });
-        if (this.playerSlots.every(s => s !== null)) {
-            this.geoState.phase = 'country_selection';
-            this._broadcast();
-        }
-        super.onJoin(client, options); // publishes admin_update
-    }
-
-    onLeave(client, consented) {
-        const slot = this.playerSlots.indexOf(client.sessionId);
-        if (slot >= 0 && this.geoState.players[slot]) this.geoState.players[slot].connected = false;
-        this._broadcast();
-        super.onLeave(client, consented); // publishes admin_update
-    }
-
-    _slot(client)    { return this.playerSlots.indexOf(client.sessionId); }
-    _broadcast()     { this.broadcast('stateUpdate', { state: this.geoState, settings: this.settings }); }
-    _key(i)          { return `player${i + 1}`; }
-
-    _onSelectCountry(client, { countryCode }) {
-        const idx = this._slot(client);
-        if (idx < 0 || this.geoState.phase !== 'country_selection') return;
-        if (idx !== this.geoState.currentPlayer) return;
-        const taken = new Set(Object.values(this.geoState.playerCountries).flat());
-        if (taken.has(countryCode)) return;
-        this.geoState.playerCountries[this._key(idx)].push(countryCode);
-        const needed = (this.settings.cardsToPlay || 8) + (this.settings.extraCards || 2);
-        const allDone = [0,1,2].every(i => this.geoState.playerCountries[this._key(i)].length >= needed);
-        if (allDone) {
-            this._startBidding();
-        } else {
-            this.geoState.currentPlayer = (idx + 1) % 3;
-        }
-        this._broadcast();
-    }
-
-    _startBidding() {
-        this.geoState.phase = 'bidding';
-        this.geoState.biddingCurrentBidderIdx = 0;
-        this.geoState.biddingHighBid = null;
-        this.geoState.biddingConsecPasses = 0;
-        this.geoState.biddingWinner = null;
-        this.geoState.biddingLog = [];
-        this.geoState.eclipseRegion = 'Europe';
-    }
-
-    _onBid(client, { amount, category, eclipseRegion }) {
-        const idx = this._slot(client);
-        if (idx < 0 || this.geoState.phase !== 'bidding') return;
-        if (idx !== this.geoState.biddingCurrentBidderIdx) return;
-        const min = this.geoState.biddingHighBid ? this.geoState.biddingHighBid.amount + 1 : 1;
-        const amt = Math.max(amount || 1, min);
-        const cat = category || 'gdp';
-        this.geoState.biddingHighBid = { teamIdx: idx, amount: amt, category: cat };
-        this.geoState.biddingConsecPasses = 0;
-        if (eclipseRegion) this.geoState.eclipseRegion = eclipseRegion;
-        this.geoState.biddingLog.push({ teamIdx: idx, type: 'bid', amount: amt, category: cat, eclipseRegion: this.geoState.eclipseRegion });
-        this.geoState.biddingCurrentBidderIdx = (idx + 1) % 3;
-        this._broadcast();
-    }
-
-    _onPass(client) {
-        const idx = this._slot(client);
-        if (idx < 0 || this.geoState.phase !== 'bidding') return;
-        if (idx !== this.geoState.biddingCurrentBidderIdx) return;
-        this.geoState.biddingConsecPasses++;
-        this.geoState.biddingLog.push({ teamIdx: idx, type: 'pass' });
-        const hasBid = this.geoState.biddingHighBid !== null;
-        const passes = this.geoState.biddingConsecPasses;
-        const ended = hasBid ? passes >= 2 : passes >= 3;
-        if (ended) {
-            if (!hasBid) {
-                this.geoState.biddingWinner = { teamIdx: -1, amount: 0, category: '' };
-                this.geoState.biddingLog.push({ teamIdx: -1, type: 'nowin' });
-            } else {
-                const w = this.geoState.biddingHighBid;
-                this.geoState.biddingWinner = { ...w };
-                this.geoState.biddingLog.push({ teamIdx: w.teamIdx, type: 'win', amount: w.amount, category: w.category });
-            }
-            this._broadcast();
-            setTimeout(() => { this._startPlay(); this._broadcast(); }, 3500);
-        } else {
-            this.geoState.biddingCurrentBidderIdx = (idx + 1) % 3;
-            this._broadcast();
-        }
-    }
-
-    _startPlay() {
-        const w = this.geoState.biddingWinner;
-        this.geoState.phase = 'play';
-        this.geoState.playCurrentPlayer = (w && w.teamIdx >= 0) ? w.teamIdx : 0;
-        this.geoState.playedCards = {};
-        this.geoState.playRoundWinner = null;
-        this.geoState.playRoundsCompleted = 0;
-        this.geoState.handsWon = { player1: 0, player2: 0, player3: 0 };
-        this._handResolved = false;
-    }
-
-    _onPlayCard(client, { countryCode }) {
-        const idx = this._slot(client);
-        if (idx < 0 || this.geoState.phase !== 'play') return;
-        if (idx !== this.geoState.playCurrentPlayer) return;
-        const key = this._key(idx);
-        if (!this.geoState.playerCountries[key].includes(countryCode)) return;
-        if (this.geoState.playedCards[idx] !== undefined) return;
-        this.geoState.playerCountries[key] = this.geoState.playerCountries[key].filter(c => c !== countryCode);
-        this.geoState.claimedCountries[key].push(countryCode);
-        this.geoState.playedCards[idx] = countryCode;
-        const allIn = [0,1,2].every(i => this.geoState.playedCards[i] !== undefined);
-        if (allIn) {
-            this.geoState.phase = 'resolving';
-            this._handResolved = false;
-        } else {
-            this.geoState.playCurrentPlayer = (idx + 1) % 3;
-        }
-        this._broadcast();
-    }
-
-    _onResolveHand(client, { winnerIdx }) {
-        if (this.geoState.phase !== 'resolving' || this._handResolved) return;
-        this._handResolved = true;
-        this.geoState.playRoundWinner = winnerIdx;
-        const key = this._key(winnerIdx);
-        if (key in this.geoState.handsWon) this.geoState.handsWon[key]++;
-        this.geoState.playRoundsCompleted++;
-        this._broadcast();
-        // Advance after clients show the 5-second winner overlay
-        setTimeout(() => { this._advanceHand(); }, 5500);
-    }
-
-    _advanceHand() {
-        const done = this.geoState.playRoundsCompleted >= (this.settings.cardsToPlay || 8);
-        if (done) {
-            const w = this.geoState.biddingWinner;
-            if (w && w.teamIdx >= 0) {
-                const wk = this._key(w.teamIdx);
-                if ((this.geoState.handsWon[wk] || 0) < w.amount) {
-                    this.geoState.bidPenalties[wk] = (this.geoState.bidPenalties[wk] || 0) + (this.settings.bidPenaltyAmount || 20);
-                }
-            }
-            if (this.geoState.currentRound < (this.settings.numRounds || 3)) {
-                this.geoState.currentRound++;
-                this._resetRound();
-            } else {
-                this.geoState.phase = 'game_over';
-            }
-        } else {
-            this._handResolved = false;
-            this.geoState.phase = 'play';
-            this.geoState.playedCards = {};
-            this.geoState.playRoundWinner = null;
-            const w = this.geoState.biddingWinner;
-            this.geoState.playCurrentPlayer = (w && w.teamIdx >= 0) ? w.teamIdx : 0;
-        }
-        this._broadcast();
-    }
-
-    _resetRound() {
-        this.geoState.phase = 'country_selection';
-        this.geoState.currentPlayer = 0;
-        this.geoState.playerCountries = { player1: [], player2: [], player3: [] };
-        this.geoState.biddingHighBid = null;
-        this.geoState.biddingWinner = null;
-        this.geoState.biddingLog = [];
-        this.geoState.handsWon = { player1: 0, player2: 0, player3: 0 };
-        this.geoState.playedCards = {};
-        this.geoState.playRoundWinner = null;
-        this.geoState.playRoundsCompleted = 0;
-        this._handResolved = false;
-    }
-
-    _onAlliance(client, { action, targetIdx }) {
-        const idx = this._slot(client);
-        if (idx < 0) return;
-        const k = `${idx}-${targetIdx}`, rk = `${targetIdx}-${idx}`;
-        if (action === 'send') {
-            this.geoState.alliancesSent[k] = true;
-        } else if (action === 'rescind') {
-            delete this.geoState.alliancesSent[k];
-        } else if (action === 'accept') {
-            this.geoState.alliancesSent[k] = true;
-            this.geoState.alliancesSent[rk] = true;
-            const pen = this.settings.alliancePenaltyAmount || 5;
-            this.geoState.alliancePenalties[this._key(idx)]       = (this.geoState.alliancePenalties[this._key(idx)]       || 0) + pen;
-            this.geoState.alliancePenalties[this._key(targetIdx)] = (this.geoState.alliancePenalties[this._key(targetIdx)] || 0) + pen;
-        } else if (action === 'break') {
-            delete this.geoState.alliancesSent[k];
-            delete this.geoState.alliancesSent[rk];
-            const pen = 10;
-            this.geoState.alliancePenalties[this._key(idx)]       = (this.geoState.alliancePenalties[this._key(idx)]       || 0) + pen;
-            this.geoState.alliancePenalties[this._key(targetIdx)] = (this.geoState.alliancePenalties[this._key(targetIdx)] || 0) + pen;
-        }
-        this._broadcast();
-    }
-}
-
-// ─── C4D Room ─────────────────────────────────────────────────────────────────
-class C4DRoom extends BaseGameRoom {
-    // ── BaseGameRoom interface ────────────────────────────────────────────────
-    getPlayers() {
-        return this.clients.map(c => ({
-            id:        c.sessionId,
-            sessionId: c.sessionId,
-            name:      `Player ${(this._playerIndexMap.get(c.sessionId) ?? 0) + 1}`,
-            team:      this._playerTeamMap.has(c.sessionId)
-                           ? this._playerTeamMap.get(c.sessionId)
-                           : (this._playerIndexMap.get(c.sessionId) ?? 0) % (this.c4dConfig.teamCount || 2),
-        }));
-    }
-    getColoredPlayers() {
-        const colors = this.c4dConfig.teamColors || [];
-        return this.getPlayers().map(p => ({ name: p.name, color: Teams.toHex(colors[p.team]) }));
-    }
-    getConfig() { return this.c4dConfig; }
-    getPhase()  { return this.c4dPhase; }
-    applySettings(s) {
-        if (s.teamCount     !== undefined) this.c4dConfig.teamCount     = s.teamCount;
-        if (s.wMode         !== undefined) this.c4dConfig.wMode         = s.wMode;
-        if (s.ownerMode     !== undefined) this.c4dConfig.ownerMode     = s.ownerMode;
-        if (s.scoring       !== undefined) this.c4dConfig.scoring       = s.scoring;
-        if (s.victory       !== undefined) this.c4dConfig.victory       = s.victory;
-        if (s.fogOfWar      !== undefined) this.c4dConfig.fogOfWar      = s.fogOfWar;
-        if (s.claimsPerTurn !== undefined) this.c4dConfig.claimsPerTurn = s.claimsPerTurn;
-        if (s.rounds        !== undefined) this.c4dConfig.rounds        = s.rounds;
-        if (s.teamColors    !== undefined) this.c4dConfig.teamColors    = s.teamColors;
-        if (s.name          !== undefined) this.c4dConfig.name          = s.name;
-        if (s.polytopePath  !== undefined && s.polytopePath !== this.c4dPolytopePath) {
-            this.c4dPolytopePath = s.polytopePath;
-            this.broadcast('polytope_select', { path: s.polytopePath });
-        }
-        this._refreshMeta();
-    }
-
-    onCreate(options) {
-        super.onCreate(options); // registers force_dispose + update_settings handlers
-        this.autoDispose = false;
-        this.maxClients  = options.maxPlayers || 20;
-        this.discordInstanceId = options.discordInstanceId || null;
-
-        const state = new RoomState();
-        state.gameState = 'waiting';
-        this.setState(state);
-
-        this.c4dConfig = {
-            name:          options.name || options.roomName || `C4D ${this.roomId.substring(0, 6)}`,
-            gameType:      'C4D',
-            teamCount:     options.teamCount     || 2,
-            wMode:         options.wMode         || 'oscillate',
-            ownerMode:     options.ownerMode     || 'permanent',
-            scoring:       options.scoring       || [1, 3, 9, 27],
-            victory:       options.victory       || 'last-plane',
-            fogOfWar:      options.fogOfWar      || false,
-            claimsPerTurn: options.claimsPerTurn || 1,
-            rounds:        options.rounds        !== undefined ? options.rounds : 5,
-            teamColors:    options.teamColors    || [],
-        };
-
-        this.c4dGS            = null;
-        this.c4dPhase         = 'waiting';
-        this.c4dPolytopePath  = null;
-        this._playerIndexMap  = new Map(); // sessionId → join-order index
-        this._playerTeamMap   = new Map(); // sessionId → explicit teamIndex (admin-assigned)
-        this._nextPlayerIndex = 0;
-
-        this._refreshMeta();
-
-        // C4D-specific presence messages (start_game, assign_team)
-        if (this.presence) {
-            this.presence.subscribe(`room_${this.roomId}`, (msg) => {
-                if (this.creatorSecret && msg?.creatorSecret !== this.creatorSecret) return;
-                if (msg?.type === 'start_game' && this.c4dPhase !== 'playing') {
-                    this.c4dPhase = 'playing';
-                    state.gameState = 'playing';
-                    if (msg.gs) {
-                        // Cap teamCount to actual connected players to avoid ghost teams
-                        const actualPlayers = this.clients.length;
-                        const cap = Math.max(1, Math.min(msg.gs.rules?.teamCount || 2, actualPlayers));
-                        if (cap !== (msg.gs.rules?.teamCount || 2)) {
-                            this.c4dGS = { ...msg.gs, rules: { ...msg.gs.rules, teamCount: cap } };
-                            this.c4dConfig = { ...this.c4dConfig, teamCount: cap };
-                        } else {
-                            this.c4dGS = msg.gs;
-                        }
-                    }
-                    if (msg.polytopePath) this.c4dPolytopePath = msg.polytopePath;
-                    this.broadcast('game_started', {
-                        config:       this.c4dConfig,
-                        gs:           this.c4dGS,
-                        polytopePath: this.c4dPolytopePath,
-                    });
-                    this._refreshMeta();
-                    this._publishAdminUpdate();
-                } else if (msg?.type === 'assign_team') {
-                    // Admin re-assigned a player to a different team
-                    const target = this.clients.find(c => c.sessionId === msg.playerId);
-                    if (target && msg.teamIndex !== undefined) {
-                        this._playerTeamMap.set(msg.playerId, msg.teamIndex);
-                        target.send('team_update', { teamIndex: msg.teamIndex });
-                        this._publishAdminUpdate();
-                    }
-                }
-            });
-        }
-
-        this.onMessage('w_update', (client, data) => {
-            if (typeof data.w === 'number') {
-                this.broadcast('w_update', { w: data.w }, { except: client });
-            }
-        });
-
-        this.onMessage('state_sync', (client, data) => {
-            if (!data.gs) return;
-            const rawGS = data.gs;
-            this.c4dGS = this._skipEmptyTeams(rawGS);
-            if (data.phase) { this.c4dPhase = data.phase; state.gameState = data.phase; this._refreshMeta(); }
-            this.broadcast('state_update', { gs: this.c4dGS, phase: this.c4dPhase }, { except: client });
-            // Notify sender too if a team was skipped so their local GS stays in sync
-            if (this.c4dGS !== rawGS) {
-                client.send('state_update', { gs: this.c4dGS, phase: this.c4dPhase });
-            }
-        });
-
-        this.onMessage('request_state', (client) => {
-            const playerIndex = this._playerIndexMap.get(client.sessionId) ?? 0;
-            client.send('game_config', { config: this.c4dConfig, playerIndex, sessionId: client.sessionId });
-            if (this.c4dPolytopePath) client.send('polytope_select', { path: this.c4dPolytopePath });
-            if (this.c4dGS) client.send('state_update', { gs: this.c4dGS, phase: this.c4dPhase });
-        });
-    }
-
-    onJoin(client, options) {
-        const playerIndex = this._nextPlayerIndex++;
-        this._playerIndexMap.set(client.sessionId, playerIndex);
-        const assignedTeam = this._playerTeamMap.get(client.sessionId);
-        client.send('game_config', {
-            config:      this.c4dConfig,
-            playerIndex: assignedTeam !== undefined ? assignedTeam : playerIndex,
-            sessionId:   client.sessionId,
-        });
-        if (this.c4dPolytopePath) client.send('polytope_select', { path: this.c4dPolytopePath });
-        if (this.c4dGS) client.send('state_update', { gs: this.c4dGS, phase: this.c4dPhase });
-        this._refreshMeta();
-        super.onJoin(client, options); // publishes admin_update
-    }
-
-    onLeave(client, consented) {
-        const playerIndex = this._playerIndexMap.get(client.sessionId);
-        this._playerIndexMap.delete(client.sessionId);
-
-        // If a game is running and the departed player's team is now the active team with no
-        // remaining players, skip to the next occupied team and broadcast the updated state.
-        if (this.c4dGS && this.c4dPhase === 'playing' && playerIndex !== undefined) {
-            const skipped = this._skipEmptyTeams(this.c4dGS);
-            if (skipped !== this.c4dGS) {
-                this.c4dGS = skipped;
-                this.broadcast('state_update', { gs: this.c4dGS, phase: this.c4dPhase });
-            }
-        }
-
-        this._refreshMeta();
-        super.onLeave(client, consented); // publishes admin_update
-    }
-
-    _teamPlayerCount(teamIdx) {
-        const teamCount = this.c4dGS?.rules?.teamCount || 2;
-        let n = 0;
-        for (const pi of this._playerIndexMap.values()) {
-            if (pi % teamCount === teamIdx) n++;
-        }
-        return n;
-    }
-
-    _skipEmptyTeams(gs) {
-        if (!gs || this.c4dPhase !== 'playing') return gs;
-        const teamCount = gs.rules?.teamCount || 2;
-        let active = gs.activeTeam;
-        for (let checked = 0; checked < teamCount; checked++) {
-            if (this._teamPlayerCount(active) > 0) break;
-            active = (active + 1) % teamCount;
-            if (checked === teamCount - 1) return gs; // all teams empty — don't modify
-        }
-        if (active === gs.activeTeam) return gs; // no skip needed
-        return { ...gs, activeTeam: active, claimsThisTurn: 0, phase: 'claim', turn: (gs.turn || 0) + 1 };
-    }
-
-    _refreshMeta() {
-        this.setMetadata({
-            name:       this.c4dConfig.name,
-            type:       'C4D',
-            gameState:  this.c4dPhase,
-            createdAt:  this.metadata?.createdAt || new Date().toISOString(),
-            maxPlayers: this.maxClients,
-            clients:    this.clients.length,
-            discordInstanceId: this.discordInstanceId,
-            isPrivate:  this.isPrivate,
-            isLocked:   !!this.creatorSecret,
-            players:    this.getColoredPlayers(),
-        });
-    }
-}
 
 // ── Room registry ─────────────────────────────────────────────────────────────
 // To add a new game: create a Room class above, then add one entry here.
