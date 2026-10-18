@@ -104,14 +104,7 @@ const GAME_REGISTRY = {
         alliancePenalty:      cfg.alliancePenaltyAmount || 5,
         bidPenalty:           cfg.bidPenaltyAmount      || 20,
       });
-      if (Array.isArray(cfg.teamColors)) {
-        cfg.teamColors.slice(0, 3).forEach((tc, i) => {
-          const hex = typeof tc.color === 'number'
-            ? tc.color.toString(16).padStart(6, '0')
-            : '';
-          if (hex) p.set(`tc${i + 1}`, hex);
-        });
-      }
+      for (const [k, v] of Object.entries(Teams.urlParams(cfg.teamColors, 3))) p.set(k, v);
       return `${location.protocol}//${location.host}/geobridge?${p}`;
     },
     teamSupport: true,

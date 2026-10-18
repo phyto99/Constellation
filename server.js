@@ -10,6 +10,7 @@ const fs = require('fs');
 const ledger = require('./ledger');
 const compiler = require('./compiler');
 const axios = require('axios');
+const Teams = require('./lib/teams');
 const { StarSchema, TeamSchema, GameStateSchema } = require('./game-schema');
 const WebSocket = require('ws');
 
@@ -1076,14 +1077,6 @@ function _deriveStrategyShiftCount(roundSnapshots, team) {
 // Resolves a room's assorted team-color shapes (numeric 0xRRGGBB, {color},
 // or a raw [r,g,b] array like GOLAD_PALETTE) down to one '#rrggbb' string,
 // so the join list can render a ring without knowing which game it's from.
-function hexFromColorEntry(entry) {
-    if (!entry) return null;
-    if (typeof entry.color === 'number') return '#' + entry.color.toString(16).padStart(6, '0');
-    if (Array.isArray(entry.rgb)) return '#' + entry.rgb.map(v => v.toString(16).padStart(2, '0')).join('');
-    if (Array.isArray(entry)) return '#' + entry.map(v => v.toString(16).padStart(2, '0')).join('');
-    return null;
-}
-
 // ConstellationRoom class
 class ConstellationRoom extends Room {
     onCreate(options) {
@@ -2979,7 +2972,7 @@ class ConstellationRoom extends Room {
             .filter(p => !p.isBot)
             .map(p => ({
                 name: p.name,
-                color: (p.team !== null && p.team !== undefined) ? hexFromColorEntry(colors[p.team]) : null,
+                color: (p.team !== null && p.team !== undefined) ? Teams.toHex(colors[p.team]) : null,
                 avatarUrl: p.avatarUrl || '',
             }));
     }
@@ -3377,8 +3370,8 @@ class GoladRoom extends Room {
     // so the join-list summary shows the seat label, not a joined-in name.
     getPlayerSummary() {
         const seats = [];
-        if ([...this.playerTeams.values()].includes(0)) seats.push({ name: 'Player 1', color: hexFromColorEntry(this.goladConfig.p1Color) });
-        if ([...this.playerTeams.values()].includes(1)) seats.push({ name: 'Player 2', color: hexFromColorEntry(this.goladConfig.p2Color) });
+        if ([...this.playerTeams.values()].includes(0)) seats.push({ name: 'Player 1', color: Teams.toHex(this.goladConfig.p1Color) });
+        if ([...this.playerTeams.values()].includes(1)) seats.push({ name: 'Player 2', color: Teams.toHex(this.goladConfig.p2Color) });
         return seats;
     }
 
@@ -3750,7 +3743,7 @@ class CentauriRoom extends Room {
 
     getPlayerSummary() {
         const colors = this.gameConfig.teamColors || [];
-        return this.players.map(p => ({ name: p.name, color: hexFromColorEntry(colors[p.teamId]) }));
+        return this.players.map(p => ({ name: p.name, color: Teams.toHex(colors[p.teamId]) }));
     }
 
     _publishAdminUpdate() {
@@ -4483,7 +4476,7 @@ class C4DRoom extends BaseGameRoom {
     }
     getColoredPlayers() {
         const colors = this.c4dConfig.teamColors || [];
-        return this.getPlayers().map(p => ({ name: p.name, color: hexFromColorEntry(colors[p.team]) }));
+        return this.getPlayers().map(p => ({ name: p.name, color: Teams.toHex(colors[p.team]) }));
     }
     getConfig() { return this.c4dConfig; }
     getPhase()  { return this.c4dPhase; }

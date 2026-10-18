@@ -1733,6 +1733,7 @@
     <script>
         document.write('<script src="' + (location.pathname.startsWith('/game') ? '/game' : '') + '/colyseus.js"><' + '/script>');
     </script>
+    <script src="lib/teams.js"></script>
     <script src="game-registry.js"></script>
     <script>
         // AI Bot Types Configuration (same as index.html)
@@ -2287,10 +2288,7 @@ Based on the strategy description above, generate the complete JSON configuratio
             const cfg     = adapter ? adapter.readSettings() : {};
             const runtime = getRoomRuntime(roomId);
             if (schema.teamSupport) {
-                cfg.teamColors = colorTeamColors.map(tc => ({
-                    color: (tc.rgb[0] << 16) | (tc.rgb[1] << 8) | tc.rgb[2],
-                    rgb: tc.rgb,
-                }));
+                cfg.teamColors = Teams.fromPalette(colorTeamColors, { shape: 'join' });
             }
             return schema.joinPath(roomId, cfg, runtime);
         }
@@ -3047,12 +3045,7 @@ Based on the strategy description above, generate the complete JSON configuratio
                         headquarters:    parseInt(document.getElementById('edit-hqMax').value)           || 2,
                         multipliers,
                         aiBots: getAdminAIBots(),
-                        teamColors: colorTeamColors.map((tc, i) => ({
-                            color:       (tc.rgb[0] << 16) | (tc.rgb[1] << 8) | tc.rgb[2],
-                            name:        tc.name.toLowerCase(),
-                            displayName: tc.name.charAt(0).toUpperCase() + tc.name.slice(1),
-                            channelName: teamChannelNames[i] || '',
-                        })),
+                        teamColors: Teams.fromPalette(colorTeamColors, { shape: 'constellation', channelNames: teamChannelNames }),
                         allowPlayerTeamSelection: document.getElementById('edit-allowPlayerTeamSelection').checked,
                         ithkuilNumerals:          document.getElementById('edit-ithkuilNumerals').checked,
                     };
@@ -3103,10 +3096,7 @@ Based on the strategy description above, generate the complete JSON configuratio
                         tickSpeed:       parseFloat(document.getElementById('centauri-tickSpeed').value)       || 1.0,
                         sessionDuration: parseFloat(document.getElementById('centauri-sessionDuration').value) || 300.0,
                         teamMoves:       parseInt(document.getElementById('centauri-teamMoves').value)         || 300,
-                        teamColors: colorTeamColors.map(tc => ({
-                            color: (tc.rgb[0] << 16) | (tc.rgb[1] << 8) | tc.rgb[2],
-                            name:  tc.name.toLowerCase(),
-                        })),
+                        teamColors: Teams.fromPalette(colorTeamColors, { shape: 'centauri' }),
                         mapJson,
                     };
                 },
@@ -3141,11 +3131,7 @@ Based on the strategy description above, generate the complete JSON configuratio
                         fogOfWar:      document.getElementById('c4d-fogOfWar')?.checked || false,
                         claimsPerTurn: parseInt(document.getElementById('c4d-claimsPerTurn')?.value || '1'),
                         rounds:        parseInt(document.getElementById('c4d-rounds')?.value ?? '5'),
-                        teamColors: colorTeamColors.slice(0, teamCount).map(tc => ({
-                            color:       (tc.rgb[0] << 16) | (tc.rgb[1] << 8) | tc.rgb[2],
-                            name:        tc.name.toLowerCase(),
-                            displayName: tc.name.charAt(0).toUpperCase() + tc.name.slice(1),
-                        })),
+                        teamColors: Teams.fromPalette(colorTeamColors, { shape: 'c4d', count: teamCount }),
                     };
                     if (selectedPolytopePath) s.polytopePath = selectedPolytopePath;
                     return s;
