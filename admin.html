@@ -1734,6 +1734,7 @@
         document.write('<script src="' + (location.pathname.startsWith('/game') ? '/game' : '') + '/colyseus.js"><' + '/script>');
     </script>
     <script src="lib/teams.js"></script>
+    <script src="lib/game-def.js"></script>
     <script src="game-registry.js"></script>
     <script>
         // AI Bot Types Configuration (same as index.html)
@@ -2436,6 +2437,10 @@ Based on the strategy description above, generate the complete JSON configuratio
 
             currentRoom.onMessage('player_update', (data) => {
                 console.log('Player update:', data);
+                // Keep the cached room list fresh between its 5-second refreshes: selectRoom() reads a room's
+                // settings from it, and a change just made would otherwise come back as the old value.
+                const cached = latestRoomsData.find(r => r.roomId === (data && data.roomId));
+                if (cached && data.config) cached.config = data.config;
                 // Update UI for specific room
                 updateRoomPlayers(data);
             });
@@ -2724,6 +2729,7 @@ Based on the strategy description above, generate the complete JSON configuratio
 
         function selectRoom(roomId) {
             console.log('Selected room:', roomId);
+            const alreadyHere = selectedRoomId === roomId;   // re-selecting the room you are on must not overwrite what you are typing
             selectedRoomId = roomId;
 
             // Populate settings if available
@@ -2748,6 +2754,8 @@ Based on the strategy description above, generate the complete JSON configuratio
             // Detect game type and switch UI panels
             const detectedType = roomData?.metadata?.type || getRoomRuntime(roomId).gameType || 'Constellation';
             updateGameTypeUI(detectedType);
+            const restore = ADMIN_SETTINGS_ADAPTERS[detectedType]?.restoreSettings;
+            if (restore && roomData?.config && !alreadyHere) restore(roomData.config);
 
             const privacyEl = document.getElementById('privacy-toggle');
             const isPrivate = !!roomData?.metadata?.isPrivate;
@@ -3947,6 +3955,79 @@ Based on the strategy description above, generate the complete JSON configuratio
             Geobridge:  'geobridge-settings-status',
             C4D:        'c4d-settings-status',
         };
+
+        // ── Games that declare admin.panel: 'auto' ─────────────────────────────────────────────
+        // Such a game (see game/games/<id>/game.js) has no HTML in this file: its dropdown entry, its
+        // settings panel and its settings adapter are all built here from the manifest's `fields`.
+        // The five older games keep their hand-written panels above.
+        function installAutoPanels() {
+            const select = document.getElementById('game-type');
+            const before = document.getElementById('ttclub-panel');          // new panels sit beside the others
+            const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+            for (const [key, game] of Object.entries(GAME_REGISTRY)) {
+                if (!game.admin || game.admin.panel !== 'auto') continue;
+                const prefix = 'auto-' + game.roomType;
+                const inputId = f => prefix + '-' + f.key;
+
+                // the dropdown entry
+                if (select && !select.querySelector('option[value="' + key + '"]')) {
+                    const o = document.createElement('option');
+                    o.value = key;
+                    o.textContent = game.admin.option;
+                    if (game.admin.status === 'soon') { o.disabled = true; o.style.color = '#666'; o.title = 'Coming Soon!'; }
+                    if (game.admin.status === 'hidden') o.hidden = true;
+                    select.insertBefore(o, select.querySelector('option[value="No game focus"]'));
+                }
+
+                // the panel: one control per standard field. map / multipliers / ai-bots need hand-written panels.
+                const label = f => '<label>' + esc(f.label) + (f.sublabel ? ' <span class="sublabel">(' + esc(f.sublabel) + ')</span>' : '') + '</label>';
+                const control = f => {
+                    const id = inputId(f);
+                    if (f.type === 'number')   return label(f) + '<input type="number" id="' + id + '" min="' + f.min + '" max="' + f.max + '" step="' + (f.step || 1) + '" value="' + esc(f.default) + '" style="width:80px;" oninput="sendSettingsUpdate()">';
+                    if (f.type === 'checkbox') return '<label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="' + id + '"' + (f.default ? ' checked' : '') + ' onchange="sendSettingsUpdate()" style="width:auto;margin:0;"><span>' + esc(f.label) + (f.sublabel ? ' <span class="sublabel">(' + esc(f.sublabel) + ')</span>' : '') + '</span></label>';
+                    if (f.type === 'select')   return label(f) + '<select id="' + id + '" onchange="sendSettingsUpdate()">' + f.options.map(o => '<option value="' + esc(o.value) + '"' + (o.value === f.default ? ' selected' : '') + '>' + esc(o.label) + '</option>').join('') + '</select>';
+                    if (f.type === 'text' || f.type === 'url') return label(f) + '<input type="' + f.type + '" id="' + id + '" value="' + esc(f.default) + '" oninput="sendSettingsUpdate()">';
+                    return '';
+                };
+                const fields = game.fields.filter(f => GameDef.STANDARD_FIELDS.includes(f.type));
+                const panel = document.createElement('div');
+                panel.id = prefix + '-settings';
+                panel.className = 'settings-section';
+                panel.style.display = 'none';
+                panel.innerHTML = '<h3>' + esc(game.label) + ' Settings</h3><div class="settings-grid">' +
+                    fields.map(f => '<div class="form-group">' + control(f) + '</div>').join('') +
+                    '</div><div style="margin-top:4px;font-size:12px;color:#666;"><span id="' + prefix + '-status">Settings saved automatically</span></div>';
+                before.parentNode.insertBefore(panel, before);
+
+                GAME_PANEL_MAP[key] = panel.id;
+                SETTINGS_STATUS_ELS[key] = prefix + '-status';
+                ADMIN_SETTINGS_ADAPTERS[key] = {
+                    readSettings() {
+                        const out = {};
+                        for (const f of fields) {
+                            const el = document.getElementById(inputId(f));
+                            if (!el) continue;
+                            if (f.type === 'checkbox') out[f.key] = el.checked;
+                            else if (f.type === 'number') { const v = GameDef.coerce(f, el.value); out[f.key] = v === undefined ? f.default : v; }
+                            else out[f.key] = el.value;
+                        }
+                        // The room (or the join URL) gets one colour per team, in the shape every game reads.
+                        if (game.teamSupport) out.teamColors = Teams.fromPalette(colorTeamColors, { shape: 'c4d', count: out.teamCount });
+                        return out;
+                    },
+                    // Called when a room is selected, so the form shows the room's real settings, not defaults.
+                    restoreSettings(cfg) {
+                        for (const f of fields) {
+                            const el = document.getElementById(inputId(f));
+                            if (!el || cfg[f.key] === undefined) continue;
+                            if (f.type === 'checkbox') el.checked = !!cfg[f.key]; else el.value = cfg[f.key];
+                        }
+                    },
+                };
+            }
+        }
+        document.addEventListener('DOMContentLoaded', installAutoPanels);
 
         function sendSettingsUpdateImmediate() {
             if (!currentRoom || !selectedRoomId) return;

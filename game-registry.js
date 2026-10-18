@@ -1,207 +1,295 @@
 // game-registry.js
-// Single source of truth for every game type in the admin panel.
+// What the admin page knows about every game type: its name, settings, and the URL players open.
 //
-// ── Field types ──────────────────────────────────────────────────────────────
-//   number      <input type="number"> with min/max/default
-//   text        <input type="text">
-//   url         <input type="url">
-//   checkbox    single checkbox
-//   select      <select> with options: [{value, label}]
-//   map         map-file dropdown + JSON textarea (Constellation only)
-//   multipliers 4-input score multiplier row with randomise button
-//   ai-bots     bot adder with type/team/aggression selects
+// You do not edit the games here. Each game is declared once, in game/games/<id>/game.js, and
+// `npm run games:sync` copies those files into the marked block below. To add a game:
 //
-// ── Registry entry keys ──────────────────────────────────────────────────────
-//   label        Display name shown in dropdown
-//   description  Subtitle shown in room list
-//   roomType     Colyseus room name passed to client.create() and matchMaker.query()
-//   joinPath     (roomId, cfg, runtime) => URL string
-//                  cfg     = readSettings() output for this game
-//                  runtime = per-room transient state { sessionCode, ... }
-//   teamSupport  true → team manager panel is relevant for this game
-//   maxPlayers   default max clients for room creation
-//   fields       array of field descriptors (drives settings panel HTML + readers)
-//   botContext   null, or { types[] } — presence means this game supports bots.
-//                Extend with moveGenerator/stateEvaluator/applyMove when implementing
-//                server-side bot logic (see GAME_INTEGRATION.md).
+//     npm run games:new -- <id> "<Label>"
 //
-// ── Adding a new game ────────────────────────────────────────────────────────
-//   See GAME_INTEGRATION.md for the complete checklist.
-//   Short version:
-//     1. Add entry here (copy the C4D block as a template)
-//     2. Add ADMIN_SETTINGS_ADAPTERS entry in admin.html
-//     3. Create server Room class extending BaseGameRoom in server.js
-//     4. Add entry to SERVER_GAME_TYPES in server.js
-//     5. Add static route(s) in server.js if the game has its own client
+// ── What a game declares (see game/lib/game-def.js for the full, checked list) ───────────────
+//   key          name in the admin dropdown and in room metadata.type
+//   roomType     the Colyseus room name (also the folder name)
+//   label, description, maxPlayers
+//   teamSupport  true -> the team manager panel and config.teamColors apply;  teamsVia 'room' | 'url'
+//   fields       settings: number | text | url | checkbox | select  (custom: map, multipliers, ai-bots)
+//   joinPath     (roomId, cfg, runtime) => URL players open;  cfg = the admin panel's current settings,
+//                runtime = per-room transient state ({ sessionCode, ... })
+//   rules / room / legacyRoom   how the server runs it
+//   routes, shell, admin, test  pages to serve, lobby entry, admin panel, how the tests drive it
+//
+// Field types the admin renders by hand-written panels only:
+//   map          map-file dropdown + JSON textarea (Constellation)
+//   multipliers  4-input score multiplier row with randomise button
+//   ai-bots      bot adder with type/team/aggression selects
+//
+// Needs lib/teams.js and lib/game-def.js loaded first (admin.html does).
 
-const GAME_REGISTRY = {
+const GAME_REGISTRY = {};
+const defineGame = GameDef.collector(GAME_REGISTRY, 'game-registry.js');
 
-  Constellation: {
-    label: 'Constellation',
-    description: 'Star-claiming multiplayer strategy game',
-    roomType: 'constellation',
-    joinPath: (roomId) => `${location.protocol}//${location.host}/game/${roomId}`,
-    teamSupport: true,
-    maxPlayers: 20,
-    fields: [
-      { key: 'map',    type: 'map' },
-      { key: 'moves',          type: 'number', label: 'Moves',            sublabel: 'Moves per round',         default: 15,  min: 1,  max: 99  },
-      { key: 'rounds',         type: 'number', label: 'Rounds',           sublabel: 'Number of rounds',         default: 10,  min: 1,  max: 99  },
-      { key: 'roundLength',    type: 'number', label: 'Round Length',     sublabel: 'Seconds per round',        default: 30,  min: 10, max: 300 },
-      { key: 'countdownLength',type: 'number', label: 'Countdown Length', sublabel: 'Seconds before game starts',default: 5,  min: 0,  max: 60  },
-      { key: 'steals',         type: 'number', label: 'Steals',           sublabel: 'Steals allowed',           default: 15,  min: 0,  max: 99  },
-      { key: 'headquarters',   type: 'number', label: 'Headquarters',     sublabel: 'Number of HQs',            default: 2,   min: 0,  max: 20  },
-      { key: 'multipliers',    type: 'multipliers' },
-      { key: 'allowPlayerTeamSelection', type: 'checkbox', label: 'Allow Player Team Selection',
-        sublabel: 'Players can pick their team from the game client', default: false },
-      { key: 'aiBots', type: 'ai-bots' },
-    ],
-    // Bot context: describes capabilities available to server-side BotPlayer instances.
-    // Only Constellation currently has implemented bot logic (ConstellationRoom handles
-    // the aiBots option natively). Future games can add botContext and implement a
-    // BotPlayer class that uses moveGenerator/stateEvaluator/applyMove.
-    botContext: {
-      types: ['random', 'greedy', 'minimax'],
-      // moveGenerator(gs, teamIdx) => move[]   — return legal moves from current state
-      // stateEvaluator(gs, teamIdx) => number  — higher = better for teamIdx
-      // applyMove(gs, move) => gs              — pure state transition (no mutation)
-      // isTerminal(gs) => boolean              — true when game is over
-      // moveToMessage(move) => {type, data}    — Colyseus message to send the move
-    },
+// <games:registry>
+// GENERATED from game/games/*/game.js by `npm run games:sync`. Edit those files, not this block.
+
+// ── games/constellation/game.js ───────────────────────────────────────────────
+// Constellation - star-claiming multiplayer strategy game.
+//
+// This file is the one place the game is declared. `npm run games:sync` copies it into
+// game-registry.js (what the admin sees) and the shell's lobby tables; the server reads it
+// directly to register the room and mount the pages. Edit here, then sync.
+defineGame({
+  key: 'Constellation',                 // the name in the admin dropdown and in room metadata.type
+  roomType: 'constellation',            // the Colyseus room name; also this folder's name
+  label: 'Constellation',
+  description: 'Star-claiming multiplayer strategy game',
+  maxPlayers: 20,
+  teamSupport: true,
+  teamsVia: 'room',                     // the room stores config.teamColors
+  joinPath: (roomId) => `${location.protocol}//${location.host}/game/${roomId}`,
+  fields: [
+    { key: 'map',    type: 'map' },
+    { key: 'moves',          type: 'number', label: 'Moves',            sublabel: 'Moves per round',         default: 15,  min: 1,  max: 99  },
+    { key: 'rounds',         type: 'number', label: 'Rounds',           sublabel: 'Number of rounds',         default: 10,  min: 1,  max: 99  },
+    { key: 'roundLength',    type: 'number', label: 'Round Length',     sublabel: 'Seconds per round',        default: 30,  min: 10, max: 300 },
+    { key: 'countdownLength',type: 'number', label: 'Countdown Length', sublabel: 'Seconds before game starts',default: 5,  min: 0,  max: 60  },
+    { key: 'steals',         type: 'number', label: 'Steals',           sublabel: 'Steals allowed',           default: 15,  min: 0,  max: 99  },
+    { key: 'headquarters',   type: 'number', label: 'Headquarters',     sublabel: 'Number of HQs',            default: 2,   min: 0,  max: 20  },
+    { key: 'multipliers',    type: 'multipliers' },
+    { key: 'allowPlayerTeamSelection', type: 'checkbox', label: 'Allow Player Team Selection',
+      sublabel: 'Players can pick their team from the game client', default: false },
+    { key: 'aiBots', type: 'ai-bots' },
+  ],
+  // Bot context: describes capabilities available to server-side BotPlayer instances.
+  // Only Constellation currently has implemented bot logic (ConstellationRoom handles
+  // the aiBots option natively). Future games can add botContext and implement a
+  // BotPlayer class that uses moveGenerator/stateEvaluator/applyMove.
+  botContext: {
+    types: ['random', 'greedy', 'minimax'],
+    // moveGenerator(gs, teamIdx) => move[]   - return legal moves from current state
+    // stateEvaluator(gs, teamIdx) => number  - higher = better for teamIdx
+    // applyMove(gs, move) => gs              - pure state transition (no mutation)
+    // isTerminal(gs) => boolean              - true when game is over
+    // moveToMessage(move) => {type, data}    - Colyseus message to send the move
   },
 
-  'Tabletop Club': {
-    label: 'Tabletop Club',
-    description: 'External board game session via Tabletop Club (drwhut)',
-    roomType: 'constellation',
-    joinPath: (roomId, cfg = {}) => (cfg.tableUrl && cfg.tableUrl !== '#') ? cfg.tableUrl : '#',
-    teamSupport: false,
-    maxPlayers: 8,
-    fields: [
-      { key: 'tableUrl',     type: 'url',    label: 'Game URL',       sublabel: 'Tabletop Club server URL to share with players', default: 'http://localhost:2567/ttclub/seepcards.html' },
-      { key: 'maxPlayers',   type: 'number', label: 'Max Players',    default: 4, min: 2, max: 8 },
-      { key: 'tableFile',    type: 'text',   label: 'Table File',     sublabel: '.tc table file name (optional)', default: '' },
-      { key: 'roomPassword', type: 'text',   label: 'Room Password',  sublabel: 'Optional room password', default: '' },
-    ],
-    botContext: null,
-  },
+  legacyRoom: 'ConstellationRoom',      // still a class in server.js
+  routes: [
+    { get: '/game/:roomId', file: 'index.html' },
+  ],
+  shell: { label: 'Constellation', page: 'game', order: 1 },
+  admin: { option: 'Constellation', status: 'live', panel: 'constellation-settings', kick: true, assignTeam: true },
+  test: { players: 3, create: { countdownLength: 0 }, patch: { rounds: 7, roundLength: 45 } },
+});
 
-  Geobridge: {
-    label: 'Geobridge (beta)',
-    description: 'Geography bridge card game (3 players)',
-    roomType: 'geobridge',
-    // sessionCode lives in runtime — generated once per admin session, persisted in roomRuntimeState
-    joinPath: (roomId, cfg = {}, runtime = {}) => {
-      const p = new URLSearchParams({
-        sessionCode:          runtime.sessionCode || 'XXXXXX',
-        timerDuration:        cfg.timerDuration        || 10,
-        biddingTimerDuration: cfg.biddingTimerDuration || 20,
-        playTimerDuration:    cfg.playTimerDuration    || 20,
-        cardsToPlay:          cfg.cardsToPlay          || 8,
-        extraCards:           cfg.extraCards           || 2,
-        numRounds:            cfg.numRounds            || 3,
-        eclipseEnabled:       cfg.eclipseEnabled !== false,
-        alliancePenalty:      cfg.alliancePenaltyAmount || 5,
-        bidPenalty:           cfg.bidPenaltyAmount      || 20,
-      });
-      for (const [k, v] of Object.entries(Teams.urlParams(cfg.teamColors, 3))) p.set(k, v);
-      return `${location.protocol}//${location.host}/geobridge?${p}`;
-    },
-    teamSupport: true,
-    maxPlayers: 3,
-    fields: [
-      { key: 'timerDuration',        type: 'number', label: 'Timer Duration',         sublabel: 'Seconds', default: 10, min: 5,  max: 120, step: 5  },
-      { key: 'biddingTimerDuration', type: 'number', label: 'Bidding Timer',           sublabel: 'Seconds', default: 20, min: 5,  max: 120, step: 5  },
-      { key: 'playTimerDuration',    type: 'number', label: 'Play Timer',              sublabel: 'Seconds', default: 20, min: 5,  max: 120, step: 5  },
-      { key: 'cardsToPlay',          type: 'number', label: 'Cards to Play',           default: 8,  min: 1, max: 20  },
-      { key: 'extraCards',           type: 'number', label: 'Extra Cards',             default: 2,  min: 0, max: 10  },
-      { key: 'numRounds',            type: 'number', label: 'Rounds',                  default: 3,  min: 1, max: 10  },
-      { key: 'alliancePenaltyAmount',type: 'number', label: 'Alliance Penalty',        default: 5,  min: 0, max: 50  },
-      { key: 'bidPenaltyAmount',     type: 'number', label: 'Bid Penalty',             default: 20, min: 0, max: 100, step: 5 },
-      { key: 'eclipseEnabled',       type: 'checkbox', label: 'Eclipse Enabled',       default: true },
-    ],
-    botContext: null,
-  },
+// ── games/golad/game.js ───────────────────────────────────────────────────────
+// GOLAD - Game of Life and Death: a turn-based cellular automaton for two players.
+//
+// This file is the one place the game is declared. `npm run games:sync` copies it into
+// game-registry.js (what the admin sees) and the shell's lobby tables; the server reads it
+// directly to register the room and mount the pages. Edit here, then sync.
+defineGame({
+  key: 'GOLAD',
+  roomType: 'golad',
+  label: 'GOLAD',
+  description: 'Game of Life and Death — turn-based cellular automaton (2 players)',
+  maxPlayers: 2,
+  teamSupport: false,
+  joinPath: (roomId) => `${location.protocol}//${location.host}/golad/${roomId}`,
+  fields: [
+    { key: 'boardSize',   type: 'number', label: 'Board Size', sublabel: 'Grid width/height (N×N)', default: 16, min: 8, max: 30 },
+    // Additional GOLAD fields (p1Type, p2Type, colors, cellShape, birth, survive, hints, animations)
+    // are rendered by the custom #golad-settings panel — the admin settings adapter handles them.
+  ],
+  botContext: null,
 
-  GOLAD: {
-    label: 'GOLAD',
-    description: 'Game of Life and Death — turn-based cellular automaton (2 players)',
-    roomType: 'golad',
-    joinPath: (roomId) => `${location.protocol}//${location.host}/golad/${roomId}`,
-    teamSupport: false,
-    maxPlayers: 2,
-    fields: [
-      { key: 'boardSize',   type: 'number', label: 'Board Size', sublabel: 'Grid width/height (N×N)', default: 16, min: 8, max: 30 },
-      // Additional GOLAD fields (p1Type, p2Type, colors, cellShape, birth, survive, hints, animations)
-      // are rendered by the custom #golad-settings panel — the admin settings adapter handles them.
-    ],
-    botContext: null,
-  },
+  legacyRoom: 'GoladRoom',
+  rules: './rules.js',                  // the pure rules GoladRoom plays by; test/rules.mjs simulates them
+  routes: [
+    { get: '/golad/:roomId', file: 'golad.html' },
+  ],
+  shell: { label: 'GOLAD', page: 'golad', order: 2 },
+  admin: { option: 'Game of Life', status: 'soon', panel: 'golad-settings', statusEl: 'golad-settings-status', kick: false, assignTeam: false },
+  test: { players: 2, create: { boardSize: 12 }, patch: { boardSize: 14 } },
+});
 
-  Centauri: {
-    label: 'Centauri',
-    description: 'Zero-gravity spaceship physics multiplayer',
-    roomType: 'centauri',
-    joinPath: (roomId) => `${location.protocol}//${location.host}/centauri/${roomId}`,
-    teamSupport: true,
-    maxPlayers: 20,
-    fields: [
-      // Centauri fields are rendered by the custom #centauri-settings panel.
-      // The admin settings adapter reads them.
-    ],
-    botContext: null,
-  },
+// ── games/centauri/game.js ────────────────────────────────────────────────────
+// Centauri (shown to players as "Proxima") - zero-gravity spaceship physics multiplayer.
+//
+// This file is the one place the game is declared. `npm run games:sync` copies it into
+// game-registry.js (what the admin sees) and the shell's lobby tables; the server reads it
+// directly to register the room and mount the pages. Edit here, then sync.
+defineGame({
+  key: 'Centauri',
+  roomType: 'centauri',
+  label: 'Centauri',
+  description: 'Zero-gravity spaceship physics multiplayer',
+  maxPlayers: 20,
+  teamSupport: true,
+  teamsVia: 'room',
+  joinPath: (roomId) => `${location.protocol}//${location.host}/centauri/${roomId}`,
+  fields: [
+    // Centauri fields are rendered by the custom #centauri-settings panel.
+    // The admin settings adapter reads them.
+  ],
+  botContext: null,
 
-  C4D: {
-    label: 'C4D (beta)',
-    description: '4D polytope territory game — claim vertices on cross-sections of 4D shapes',
-    roomType: 'c4d',
-    joinPath: (roomId) => `${location.protocol}//${location.host}/c4d/${roomId}`,
-    teamSupport: true,
-    maxPlayers: 20,
-    fields: [
-      { key: 'teamCount',     type: 'number', label: 'Teams',          sublabel: '2–6 competing teams',              default: 2, min: 2, max: 6 },
-      { key: 'wMode',         type: 'select', label: 'W-Plane Mode',   sublabel: 'How the 4D slice advances each round',
-        default: 'oscillate', options: [
-          { value: 'oscillate',     label: 'Oscillate — bounces back and forth' },
-          { value: 'sequential',    label: 'Sequential — starts center, advances right (teams must be coprime with plane count)' },
-          { value: 'random',        label: 'Random — seeded shuffle' },
-          { value: 'player-choice', label: 'Player Choice — active player picks' },
-          { value: 'vote',          label: 'Vote — all players vote secretly' },
-        ]},
-      { key: 'ownerMode',     type: 'select', label: 'Ownership',      sublabel: 'Claiming rules',
-        default: 'permanent', options: [
-          { value: 'permanent',   label: 'Permanent — first claim is final' },
-          { value: 'contestable', label: 'Contestable — enemy can reclaim' },
-        ]},
-      { key: 'scoring',       type: 'select', label: 'Scoring Preset',
-        default: 'exponential', options: [
-          { value: 'exponential', label: 'Exponential — V·1 + E·3 + F·9 + C·27' },
-          { value: 'flat',        label: 'Flat — V·1 + E·1 + F·1 + C·1' },
-          { value: 'cells',       label: 'Cells Only — C·1' },
-        ]},
-      { key: 'victory',       type: 'select', label: 'Victory Condition',
-        default: 'last-plane', options: [
-          { value: 'last-plane', label: 'Last Plane — most score after all planes' },
-          { value: 'first-cell', label: 'First Cell — first complete 3D cell wins' },
-        ]},
-      { key: 'claimsPerTurn', type: 'number', label: 'Claims per Turn', sublabel: 'Edges/vertices claimable per turn', default: 1, min: 1, max: 3 },
-      { key: 'fogOfWar',      type: 'checkbox', label: 'Fog of War',    sublabel: 'Hide reference structure except completed cells', default: false },
-    ],
-    botContext: null,
-  },
+  legacyRoom: 'CentauriRoom',
+  // Godot web export: needs cross-origin isolation headers on every file it loads.
+  routes: [
+    { use: '/centauri',          dir: 'centauri-web',       headers: 'godot' },
+    { get: '/centauri/:roomId',  file: 'centauri-web/index.html', headers: 'godot' },
+    { use: '/centauri-web',      dir: 'centauri-web',       headers: 'godot' },
+    { use: '/centauri-mapmaker', dir: 'centauri-mapmaker',  headers: 'godot' },
+  ],
+  shell: { label: 'Centauri', page: 'centauri', order: 3 },
+  admin: { option: 'Proxima', status: 'live', panel: 'centauri-settings', statusEl: 'centauri-settings-status', kick: true, assignTeam: true },
+  test: { players: 3, create: {}, patch: { thrustPower: 1234, tickSpeed: 2 } },
+});
 
-  'No game focus': {
-    label: 'No game focus',
-    description: 'Freeform session without a specific game',
-    roomType: 'constellation',
-    joinPath: (roomId) => `${location.protocol}//${location.host}/game/${roomId}`,
-    teamSupport: true,
-    maxPlayers: 20,
-    fields: [],
-    botContext: null,
+// ── games/geobridge/game.js ───────────────────────────────────────────────────
+// Geobridge - geography bridge card game for 3 players.
+//
+// This file is the one place the game is declared. `npm run games:sync` copies it into
+// game-registry.js (what the admin sees) and the shell's lobby tables; the server reads it
+// directly to register the room and mount the pages. Edit here, then sync.
+defineGame({
+  key: 'Geobridge',
+  roomType: 'geobridge',
+  label: 'Geobridge (beta)',
+  description: 'Geography bridge card game (3 players)',
+  maxPlayers: 3,
+  teamSupport: true,
+  teamsVia: 'url',                      // the colours travel in the join URL (tc1..tc3); the room never sees them
+  // sessionCode lives in runtime - generated once per admin session, persisted in roomRuntimeState
+  joinPath: (roomId, cfg = {}, runtime = {}) => {
+    const p = new URLSearchParams({
+      sessionCode:          runtime.sessionCode || 'XXXXXX',
+      timerDuration:        cfg.timerDuration        || 10,
+      biddingTimerDuration: cfg.biddingTimerDuration || 20,
+      playTimerDuration:    cfg.playTimerDuration    || 20,
+      cardsToPlay:          cfg.cardsToPlay          || 8,
+      extraCards:           cfg.extraCards           || 2,
+      numRounds:            cfg.numRounds            || 3,
+      eclipseEnabled:       cfg.eclipseEnabled !== false,
+      alliancePenalty:      cfg.alliancePenaltyAmount || 5,
+      bidPenalty:           cfg.bidPenaltyAmount      || 20,
+    });
+    for (const [k, v] of Object.entries(Teams.urlParams(cfg.teamColors, 3))) p.set(k, v);
+    return `${location.protocol}//${location.host}/geobridge?${p}`;
   },
+  fields: [
+    { key: 'timerDuration',        type: 'number', label: 'Timer Duration',         sublabel: 'Seconds', default: 10, min: 5,  max: 120, step: 5  },
+    { key: 'biddingTimerDuration', type: 'number', label: 'Bidding Timer',           sublabel: 'Seconds', default: 20, min: 5,  max: 120, step: 5  },
+    { key: 'playTimerDuration',    type: 'number', label: 'Play Timer',              sublabel: 'Seconds', default: 20, min: 5,  max: 120, step: 5  },
+    { key: 'cardsToPlay',          type: 'number', label: 'Cards to Play',           default: 8,  min: 1, max: 20  },
+    { key: 'extraCards',           type: 'number', label: 'Extra Cards',             default: 2,  min: 0, max: 10  },
+    { key: 'numRounds',            type: 'number', label: 'Rounds',                  default: 3,  min: 1, max: 10  },
+    { key: 'alliancePenaltyAmount',type: 'number', label: 'Alliance Penalty',        default: 5,  min: 0, max: 50  },
+    { key: 'bidPenaltyAmount',     type: 'number', label: 'Bid Penalty',             default: 20, min: 0, max: 100, step: 5 },
+    { key: 'eclipseEnabled',       type: 'checkbox', label: 'Eclipse Enabled',       default: true },
+  ],
+  botContext: null,
 
+  room: './room.js',
+  filterBy: ['sessionCode'],            // matchmaking only pairs players with the same session code
+  routes: [
+    { use: '/geobridge', dir: 'geobridge/build' },
+    { get: '/geobridge/*', file: 'geobridge/build/index.html' },
+  ],
+  shell: { label: 'Geobridge', page: null, order: 4 },     // no lobby page yet: the shell falls back to Constellation's
+  admin: { option: 'Geobridge (Beta)', status: 'soon', panel: 'geobridge-settings', statusEl: 'geobridge-settings-status', kick: true, assignTeam: false },
+  test: { players: 3, create: {}, patch: { numRounds: 4, cardsToPlay: 6 } },
+});
+
+// ── games/c4d/game.js ─────────────────────────────────────────────────────────
+// C4D - 4D polytope territory game: claim vertices on cross-sections of 4D shapes.
+//
+// This file is the one place the game is declared. `npm run games:sync` copies it into
+// game-registry.js (what the admin sees) and the shell's lobby tables; the server reads it
+// directly to register the room and mount the pages. Edit here, then sync.
+// The game client is the c4d submodule (game/c4d); its rules run in the browser, the room relays state.
+defineGame({
+  key: 'C4D',
+  roomType: 'c4d',
+  label: 'C4D (beta)',
+  description: '4D polytope territory game — claim vertices on cross-sections of 4D shapes',
+  maxPlayers: 20,
+  teamSupport: true,
+  teamsVia: 'room',
+  joinPath: (roomId) => `${location.protocol}//${location.host}/c4d/${roomId}`,
+  fields: [
+    { key: 'teamCount',     type: 'number', label: 'Teams',          sublabel: '2–6 competing teams',              default: 2, min: 2, max: 6 },
+    { key: 'wMode',         type: 'select', label: 'W-Plane Mode',   sublabel: 'How the 4D slice advances each round',
+      default: 'oscillate', options: [
+        { value: 'oscillate',     label: 'Oscillate — bounces back and forth' },
+        { value: 'sequential',    label: 'Sequential — starts center, advances right (teams must be coprime with plane count)' },
+        { value: 'random',        label: 'Random — seeded shuffle' },
+        { value: 'player-choice', label: 'Player Choice — active player picks' },
+        { value: 'vote',          label: 'Vote — all players vote secretly' },
+      ]},
+    { key: 'ownerMode',     type: 'select', label: 'Ownership',      sublabel: 'Claiming rules',
+      default: 'permanent', options: [
+        { value: 'permanent',   label: 'Permanent — first claim is final' },
+        { value: 'contestable', label: 'Contestable — enemy can reclaim' },
+      ]},
+    { key: 'scoring',       type: 'select', label: 'Scoring Preset',
+      default: 'exponential', options: [
+        { value: 'exponential', label: 'Exponential — V·1 + E·3 + F·9 + C·27' },
+        { value: 'flat',        label: 'Flat — V·1 + E·1 + F·1 + C·1' },
+        { value: 'cells',       label: 'Cells Only — C·1' },
+      ]},
+    { key: 'victory',       type: 'select', label: 'Victory Condition',
+      default: 'last-plane', options: [
+        { value: 'last-plane', label: 'Last Plane — most score after all planes' },
+        { value: 'first-cell', label: 'First Cell — first complete 3D cell wins' },
+      ]},
+    { key: 'claimsPerTurn', type: 'number', label: 'Claims per Turn', sublabel: 'Edges/vertices claimable per turn', default: 1, min: 1, max: 3 },
+    { key: 'fogOfWar',      type: 'checkbox', label: 'Fog of War',    sublabel: 'Hide reference structure except completed cells', default: false },
+  ],
+  botContext: null,
+
+  room: './room.js',
+  // The c4d page is iframed inside admin.html, which has COEP: require-corp, so every file it
+  // loads must carry COEP too. /c4d/lib (the polytope library) is served first, without it.
+  routes: [
+    { use: '/c4d/lib',       dir: 'c4d-lib' },
+    { use: '/c4d',           dir: 'c4d',             headers: 'coep' },
+    { get: '/c4d',           file: 'c4d/index.html', headers: 'coep' },
+    { get: '/c4d/:roomId',   file: 'c4d/index.html', headers: 'coep' },
+  ],
+  shell: { label: 'C4D', page: 'c4d', order: 5 },
+  admin: { option: 'C4D (Beta)', status: 'live', panel: 'c4d-settings', statusEl: 'c4d-settings-status', kick: true, assignTeam: true },
+  test: { players: 3, create: {}, patch: { claimsPerTurn: 2, rounds: 9 } },
+});
+// </games:registry>
+
+// ── Entries that are not games with a room of their own ──────────────────────────────────────
+// They exist so the admin can show a panel (Tabletop Club) or a placeholder (No game focus).
+
+GAME_REGISTRY['Tabletop Club'] = {
+  label: 'Tabletop Club',
+  description: 'External board game session via Tabletop Club (drwhut)',
+  roomType: 'constellation',
+  joinPath: (roomId, cfg = {}) => (cfg.tableUrl && cfg.tableUrl !== '#') ? cfg.tableUrl : '#',
+  teamSupport: false,
+  maxPlayers: 8,
+  fields: [
+    { key: 'tableUrl',     type: 'url',    label: 'Game URL',       sublabel: 'Tabletop Club server URL to share with players', default: 'http://localhost:2567/ttclub/seepcards.html' },
+    { key: 'maxPlayers',   type: 'number', label: 'Max Players',    default: 4, min: 2, max: 8 },
+    { key: 'tableFile',    type: 'text',   label: 'Table File',     sublabel: '.tc table file name (optional)', default: '' },
+    { key: 'roomPassword', type: 'text',   label: 'Room Password',  sublabel: 'Optional room password', default: '' },
+  ],
+  botContext: null,
+};
+
+GAME_REGISTRY['No game focus'] = {
+  label: 'No game focus',
+  description: 'Freeform session without a specific game',
+  roomType: 'constellation',
+  joinPath: (roomId) => `${location.protocol}//${location.host}/game/${roomId}`,
+  teamSupport: true,
+  maxPlayers: 20,
+  fields: [],
+  botContext: null,
 };
 
 // Returns the schema for a given game type, falling back to Constellation.

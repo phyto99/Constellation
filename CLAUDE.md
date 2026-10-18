@@ -20,6 +20,14 @@ A multiplayer educational game used as a transparent medium for cognitive develo
 
 ---
 
+## GAMES (the platform that runs every game)
+
+A game is one folder: `games/<id>/game.js` (the manifest), `rules.js` (pure rules), a player page. **Read `GAME_INTEGRATION.md` before adding or changing one.**
+- New game: `npm run games:new -- <id> "<Label>"`, edit, `npm run games:sync`, `npm run check`. After editing any `game.js`, run `npm run games:sync` (the registry and the lobby tables are generated from it).
+- Team colours go through `lib/teams.js` only; nothing else packs or unpacks a colour.
+- Everything the server `require`s must live inside `game/` (it ships as its own repo).
+- `npm run check` must be green before a commit that touches `server.js`, `admin.html`, `lib/`, or `games/`. A bug found by hand gets a case in the suite that should have caught it.
+
 ## SETTLED ARCHITECTURE (do not re-derive)
 
 **6 modes:** QTY / SPT / FRT / DST / WRM / INV

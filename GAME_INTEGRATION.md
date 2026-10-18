@@ -1,512 +1,160 @@
-# Adding a New Multiplayer Game — Integration Guide
+# Making a game
 
-This document is the authoritative checklist for connecting any new game to the admin platform.
-Read it top-to-bottom once before touching any code.  Every section maps to one file.
+A game is **one folder**. The platform gives it a room, teams, team colours, an admin panel, admin
+controls and tests. You write the rules.
+
+```
+npm run games:new -- mygame "My Game"     # start from the template (it is Nim, and it already passes)
+# edit game/games/mygame/rules.js, game.js, and game/mygame/index.html
+npm run games:sync                          # copy what the admin and lobby need (after editing game.js)
+npm run check                               # prove it works
+```
+
+`npm run check` ends with a throwaway game made from the template, checked in real browsers and removed,
+so if the template or the platform breaks, you find out there rather than in your game.
 
 ---
 
-## Architecture overview
+## The parts
 
-```
-game-registry.js          ← single source of truth (schema, URLs, bot capability)
-server.js                 ← BaseGameRoom + SERVER_GAME_TYPES registry
-admin.html                ← ADMIN_SETTINGS_ADAPTERS + GAME_PANEL_MAP
-<your-game>/index.html    ← game client — receives settings_update, sends messages
-```
-
-The rule: **a new game is fully integrated when it has one entry in each of the four places above.**
-Nothing else needs to change.
-
----
-
-## Step 1 — `game-registry.js`
-
-Add one block to `GAME_REGISTRY`.  Copy the C4D block as a template:
-
-```javascript
-MyGame: {
-  label: 'My Game',                          // shown in dropdown
-  description: 'One-line description',
-  roomType: 'mygame',                        // must match gameServer.define() name
-  joinPath: (roomId) =>
-    `${location.protocol}//${location.host}/mygame/${roomId}`,
-  teamSupport: true,   // false if game manages its own colours
-  maxPlayers: 4,
-  fields: [
-    // Each field drives the settings panel UI and is read by your adapter.
-    // Types: number | text | checkbox | select | url
-    { key: 'rounds',    type: 'number', label: 'Rounds', default: 5, min: 1, max: 20 },
-    { key: 'timeLimit', type: 'number', label: 'Time Limit', sublabel: 'seconds', default: 60, min: 10, max: 300 },
-    { key: 'mode',      type: 'select', label: 'Mode', default: 'classic',
-      options: [
-        { value: 'classic', label: 'Classic' },
-        { value: 'blitz',   label: 'Blitz' },
-      ]},
-    { key: 'fogOfWar',  type: 'checkbox', label: 'Fog of War', default: false },
-  ],
-  botContext: null,  // set to { types: ['random', 'greedy'] } when bots are implemented
-},
-```
-
-### joinPath signature
-
-```
-joinPath(roomId, cfg, runtime) => string
-```
-
-- `cfg` — current settings object (from your adapter's `readSettings()`)
-- `runtime` — per-room transient state `{ sessionCode, ... }` (from `roomRuntimeState`)
-
-For games that embed settings in the URL (like Geobridge), use `cfg` and `runtime`:
-
-```javascript
-joinPath: (roomId, cfg = {}, runtime = {}) => {
-  const p = new URLSearchParams({ sessionCode: runtime.sessionCode, ...cfg });
-  return `${location.protocol}//${location.host}/mygame?${p}`;
-},
-```
-
-For games where the URL is just the roomId (most cases), the one-liner is enough.
-
-### `teamSupport`
-
-`true` → the team manager panel is shown and `cfg.teamColors` is automatically injected into
-`getGameJoinUrl()` as `[{ color: 0xRRGGBB, rgb: [r,g,b] }, ...]`.
-Your `joinPath` and your Room's `applySettings` can then use `cfg.teamColors` / `s.teamColors`.
-
-### `botContext`
-
-Reserved for future server-side `BotPlayer` support.  Set `null` for now.
-When you implement bots, populate:
-
-```javascript
-botContext: {
-  types: ['random', 'greedy'],
-  // Pure functions — no side effects, no mutation:
-  moveGenerator(gs, teamIdx)  { return []; },      // legal moves from state
-  stateEvaluator(gs, teamIdx) { return 0; },       // score for teamIdx (higher = better)
-  applyMove(gs, move)         { return gs; },      // new state after move
-  isTerminal(gs)              { return false; },   // true when game is over
-  moveToMessage(move)         { return { type: 'claim', data: move }; }, // Colyseus msg
-},
-```
-
----
-
-## Step 2 — `server.js`
-
-### 2a. Create a Room class
-
-Extend `BaseGameRoom`.  You must implement four methods:
-
-```javascript
-class MyGameRoom extends BaseGameRoom {
-
-  // Return the current config/settings as a plain object.
-  getConfig() { return this.config; }
-
-  // Return the current game phase string.
-  getPhase()  { return this.phase; }
-
-  // Return the player list for the admin panel.
-  getPlayers() {
-    return this.clients.map(c => ({
-      id:        c.sessionId,
-      sessionId: c.sessionId,
-      name:      c.userData?.name || c.sessionId.substring(0, 6),
-      team:      c.userData?.team,
-    }));
-  }
-
-  // Apply a settings update from the admin panel (called by BaseGameRoom automatically).
-  applySettings(s) {
-    Object.assign(this.config, s);
-    // Broadcast to connected clients so their UI refreshes:
-    this.broadcast('settings_update', { config: this.config });
-  }
-
-  // ── Lifecycle ─────────────────────────────────────────────────────────────
-
-  onCreate(options) {
-    super.onCreate(options); // REQUIRED — wires force_dispose + update_settings
-
-    this.autoDispose = false;
-    this.maxClients  = options.maxPlayers || 4;
-    this.phase       = 'waiting';
-    this.config = {
-      rounds:    options.rounds    || 5,
-      timeLimit: options.timeLimit || 60,
-      mode:      options.mode      || 'classic',
-      fogOfWar:  options.fogOfWar  || false,
-      teamColors: options.teamColors || [],
-    };
-
-    this.setMetadata({
-      name:      options.name || `MyGame ${this.roomId.substring(0, 6)}`,
-      type:      'MyGame',       // must match GAME_REGISTRY key
-      gameState: 'waiting',
-      createdAt: new Date().toISOString(),
-    });
-
-    // Register your game-specific messages:
-    this.onMessage('my_action', (client, data) => {
-      // handle action ...
-      // after any state change that affects the admin panel, call:
-      this._publishAdminUpdate();
-    });
-  }
-
-  onJoin(client, options) {
-    // game-specific join logic ...
-    super.onJoin(client, options); // REQUIRED — calls _publishAdminUpdate()
-  }
-
-  onLeave(client, consented) {
-    // game-specific leave logic ...
-    super.onLeave(client, consented); // REQUIRED — calls _publishAdminUpdate()
-  }
-}
-```
-
-**Key rules:**
-- Always call `super.onCreate(options)` first — it registers the `force_dispose` and
-  `update_settings` presence handlers that the admin panel depends on.
-- Always call `super.onJoin` and `super.onLeave` — they publish `admin_update` to keep
-  the player list live.
-- `applySettings(s)` is called automatically when the admin changes settings. You only
-  need to mutate `this.config` and optionally broadcast to clients.
-- Call `this._publishAdminUpdate()` any time game state changes that the admin should see.
-
-### 2b. Register the room
-
-Find `SERVER_GAME_TYPES` (near the bottom of server.js) and add one line:
-
-```javascript
-const SERVER_GAME_TYPES = {
-  constellation: { Room: ConstellationRoom },
-  golad:         { Room: GoladRoom },
-  centauri:      { Room: CentauriRoom },
-  geobridge:     { Room: GeobridgeRoom, filterBy: ['sessionCode'] },
-  c4d:           { Room: C4DRoom },
-  mygame:        { Room: MyGameRoom },   // ← add this
-};
-```
-
-`filterBy` is optional — use it only when matchmaking should filter on a metadata field
-(like Geobridge's `sessionCode`).
-
-### 2c. Add static file serving
-
-After the existing `app.use('/c4d', ...)` block, add:
-
-```javascript
-app.use('/mygame', express.static(path.join(__dirname, 'mygame')));
-app.get('/mygame/:roomId', (_req, res) =>
-  res.sendFile(path.join(__dirname, 'mygame/index.html')));
-```
-
----
-
-## Step 3 — `admin.html`
-
-### 3a. Add an HTML settings panel
-
-Copy a simple existing panel (e.g. `#c4d-settings`) and adapt it.
-Element IDs must follow the `{prefix}-{key}` convention where prefix matches your
-adapter entry (see 3b).  For a new game use `mg-` (or any unique prefix):
-
-```html
-<!-- MyGame Panel (shown only for MyGame rooms) -->
-<div id="mygame-settings" class="settings-section" style="display:none;">
-    <h3>MyGame Settings</h3>
-    <div class="settings-grid">
-        <div class="form-group">
-            <label>Rounds</label>
-            <input type="number" id="mg-rounds" value="5" min="1" max="20"
-                   oninput="sendSettingsUpdate()">
-        </div>
-        <div class="form-group">
-            <label>Time Limit <span class="sublabel">(seconds)</span></label>
-            <input type="number" id="mg-timeLimit" value="60" min="10" max="300"
-                   oninput="sendSettingsUpdate()">
-        </div>
-        <div class="form-group">
-            <label>Mode</label>
-            <select id="mg-mode" oninput="sendSettingsUpdate()">
-                <option value="classic">Classic</option>
-                <option value="blitz">Blitz</option>
-            </select>
-        </div>
-        <div class="form-group">
-            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-                <input type="checkbox" id="mg-fogOfWar" onchange="sendSettingsUpdate()"
-                       style="width:auto;margin:0;">
-                <span>Fog of War</span>
-            </label>
-        </div>
-    </div>
-    <div style="margin-top:4px;font-size:12px;color:#666;">
-        <span id="mygame-settings-status">Settings saved automatically</span>
-    </div>
-</div>
-```
-
-Place this block inside the `<!-- Game-specific panels -->` section, alongside the other panels.
-
-### 3b. Add to GAME_PANEL_MAP
-
-```javascript
-const GAME_PANEL_MAP = {
-  'Tabletop Club': 'ttclub-panel',
-  'GOLAD':         'golad-settings',
-  'Centauri':      'centauri-settings',
-  'Geobridge':     'geobridge-settings',
-  'C4D':           'c4d-settings',
-  'MyGame':        'mygame-settings',   // ← add this
-};
-```
-
-### 3c. Add to ADMIN_SETTINGS_ADAPTERS
-
-```javascript
-MyGame: {
-  readSettings() {
-    return {
-      rounds:    parseInt(document.getElementById('mg-rounds').value)   || 5,
-      timeLimit: parseInt(document.getElementById('mg-timeLimit').value) || 60,
-      mode:      document.getElementById('mg-mode').value               || 'classic',
-      fogOfWar:  document.getElementById('mg-fogOfWar').checked,
-      // teamColors is automatically injected by getGameJoinUrl() when teamSupport=true
-    };
-  },
-},
-```
-
-### 3d. Add to SETTINGS_STATUS_ELS (optional)
-
-If you added a status span, register it so save confirmations work:
-
-```javascript
-const SETTINGS_STATUS_ELS = {
-  GOLAD:     'golad-settings-status',
-  Centauri:  'centauri-settings-status',
-  Geobridge: 'geobridge-settings-status',
-  C4D:       'c4d-settings-status',
-  MyGame:    'mygame-settings-status',   // ← add this
-};
-```
-
-### 3e. Add the game type to the dropdown
-
-```html
-<select id="game-type">
-  <option value="Constellation">Constellation</option>
-  <option value="GOLAD">GOLAD</option>
-  <option value="Centauri">Centauri</option>
-  <option value="Geobridge">Geobridge</option>
-  <option value="C4D">C4D (4D Polytope)</option>
-  <option value="MyGame">My Game</option>   <!-- add this -->
-  <option value="No game focus">No game focus</option>
-</select>
-```
-
----
-
-## Step 4 — Game client (`mygame/index.html`)
-
-The game client receives settings and syncs state through Colyseus messages.
-Connect only when a roomId is present in the URL:
-
-```javascript
-// At the bottom of index.html, before </body>
-(async function () {
-  const roomId = new URLSearchParams(location.search).get('roomId')
-    || location.pathname.split('/').pop();
-  if (!roomId || roomId.length < 8) return; // standalone mode, no multiplayer
-
-  const client = new Colyseus.Client(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`);
-  const room   = await client.joinById(roomId);
-
-  // Receive settings from admin panel
-  room.onMessage('settings_update', ({ config }) => {
-    applyConfig(config);
-  });
-
-  // Receive start signal
-  room.onMessage('game_started', ({ config }) => {
-    applyConfig(config);
-    startGame();
-  });
-
-  function applyConfig(config) {
-    if (config.rounds    !== undefined) GAME_CONFIG.rounds    = config.rounds;
-    if (config.timeLimit !== undefined) GAME_CONFIG.timeLimit = config.timeLimit;
-    if (config.mode      !== undefined) GAME_CONFIG.mode      = config.mode;
-    if (config.fogOfWar  !== undefined) GAME_CONFIG.fogOfWar  = config.fogOfWar;
-    if (config.teamColors && config.teamColors.length) applyTeamColors(config.teamColors);
-    refreshUI();
-  }
-
-  function applyTeamColors(teamColors) {
-    // teamColors = [{ color: 0xRRGGBB, name: 'red', displayName: 'Red' }, ...]
-    teamColors.forEach((tc, i) => {
-      const r = (tc.color >> 16) & 0xff;
-      const g = (tc.color >>  8) & 0xff;
-      const b =  tc.color        & 0xff;
-      TEAMS[i] = { ...TEAMS[i], color: `rgb(${r},${g},${b})`, name: tc.displayName };
-    });
-  }
-})();
-```
-
----
-
-## Step 5 — Auto-rendered settings panels (optional)
-
-`game-registry.js` `fields[]` entries drive the **settings panel HTML and adapter** if you choose to generate them automatically via `buildSettingsPanelFromRegistry()`. However, **existing games use hand-authored panels** with non-standard ID prefixes (`geo-`, `golad-`, `centauri-`) that predate this system. New games should follow the `{prefix}-{key}` convention where `prefix` is a short lowercase abbreviation of your game name.
-
-### Why hand-authored panels still exist
-
-The built-in `fields[]` types cover `number`, `text`, `checkbox`, `select`, and `url`. Custom field types — `map` (Constellation's map picker), `multipliers` (score weights), and `ai-bots` — are hand-rendered because they require bespoke HTML. If your game needs fields beyond the five standard types, write the panel by hand and skip the auto-render path.
-
-### Auto-render path (for simple games)
-
-If all your fields are standard types:
-
-1. Add your entry to `GAME_REGISTRY` with `fields[]` populated
-2. Write the adapter — auto-render does **not** generate it
-3. Skip step 3a entirely; the panel HTML will be built at runtime
-
-The auto-render function builds elements with IDs `{prefix}-{key}` and `oninput="sendSettingsUpdate()"` or `onchange="sendSettingsUpdate()"`.
-
----
-
-## Step 6 — Restoring settings when a room is selected (`restoreSettings`)
-
-When the admin panel selects an existing room, `selectRoom()` calls `applyConfig(config)` to push the room's current config back into the form fields. If your adapter does not implement `restoreSettings(cfg)`, the form will show stale default values even though the room is running different settings.
-
-Add a `restoreSettings(cfg)` function to your adapter entry:
-
-```javascript
-MyGame: {
-  readSettings() {
-    return {
-      rounds:    parseInt(document.getElementById('mg-rounds').value)   || 5,
-      timeLimit: parseInt(document.getElementById('mg-timeLimit').value) || 60,
-      mode:      document.getElementById('mg-mode').value               || 'classic',
-      fogOfWar:  document.getElementById('mg-fogOfWar').checked,
-    };
-  },
-  restoreSettings(cfg) {
-    if (cfg.rounds    !== undefined) document.getElementById('mg-rounds').value    = cfg.rounds;
-    if (cfg.timeLimit !== undefined) document.getElementById('mg-timeLimit').value = cfg.timeLimit;
-    if (cfg.mode      !== undefined) document.getElementById('mg-mode').value      = cfg.mode;
-    if (cfg.fogOfWar  !== undefined) document.getElementById('mg-fogOfWar').checked = cfg.fogOfWar;
-  },
-},
-```
-
-`restoreSettings` is called inside `selectRoom()` just after the settings panel is shown:
-
-```javascript
-// In selectRoom(), after switching GAME_PANEL_MAP panel:
-const adapter = ADMIN_SETTINGS_ADAPTERS[gameType];
-if (adapter?.restoreSettings && metadata?.config) {
-    adapter.restoreSettings(metadata.config);
-}
-```
-
-Without `restoreSettings`, reconnecting to a running room always shows defaults. With it, the form instantly reflects the live room config.
-
----
-
-## Step 7 — Bot player infrastructure (`botContext`)
-
-`botContext` in the registry is a **capability declaration**, not an execution engine. It tells AI tooling (and future infrastructure) that this game can support server-side bots and what interface those bots expose.
-
-### Current state
-
-Only Constellation has working bots. They run inside `ConstellationRoom` as local objects, not via a generic `BotPlayer` class.
-
-### How to implement bots for a new game
-
-1. **Populate `botContext`** in the registry with pure functions:
-
-```javascript
-botContext: {
-  types: ['random', 'greedy'],
-  moveGenerator(gs, teamIdx)   { return []; },       // legal moves from state
-  stateEvaluator(gs, teamIdx)  { return 0; },        // score for teamIdx (higher = better)
-  applyMove(gs, move)          { return gs; },        // pure state transition
-  isTerminal(gs)               { return false; },    // true when game is over
-  moveToMessage(move)          { return { type: 'action', data: move }; },
-},
-```
-
-2. **In your Room class**, add bot support to `onCreate`:
-
-```javascript
-onCreate(options) {
-  super.onCreate(options);
-  this.bots = [];
-  if (options.aiBots && options.aiBots.length) {
-    const ctx = GAME_REGISTRY.MyGame.botContext;
-    this.bots = options.aiBots.map(b => ({
-      teamIdx: b.teamIdx,
-      type:    b.type || 'random',
-      ctx,
-    }));
-  }
-}
-```
-
-3. **After each turn**, check if the active team is a bot and schedule its move:
-
-```javascript
-function maybeRunBot() {
-  const bot = this.bots.find(b => b.teamIdx === this.gs.activeTeam);
-  if (!bot) return;
-  setTimeout(() => {
-    const moves = bot.ctx.moveGenerator(this.gs, bot.teamIdx);
-    if (!moves.length) return;
-    const move = bot.type === 'random'
-      ? moves[Math.floor(Math.random() * moves.length)]
-      : greedyPick(moves, this.gs, bot.teamIdx, bot.ctx);
-    const msg = bot.ctx.moveToMessage(move);
-    this.gs = bot.ctx.applyMove(this.gs, move);
-    this.broadcast(msg.type, msg.data);
-    this._publishAdminUpdate();
-    this.maybeRunBot();  // chain if next team is also a bot
-  }, 600);
-}
-```
-
-Keep all `botContext` functions **pure** (no mutations, no side effects). The server calls them serially so there is no concurrency concern, but purity makes them testable in isolation.
-
----
-
-## Checklist
-
-- [ ] `game-registry.js` — new entry with `label`, `roomType`, `joinPath`, `teamSupport`, `maxPlayers`, `fields`, `botContext`
-- [ ] `server.js` — `class MyGameRoom extends BaseGameRoom` with `getConfig/getPhase/getPlayers/applySettings` + `super.onCreate/onJoin/onLeave` calls
-- [ ] `server.js` — entry in `SERVER_GAME_TYPES`
-- [ ] `server.js` — `app.use` + `app.get` static routes
-- [ ] `admin.html` — `<div id="mygame-settings">` panel HTML
-- [ ] `admin.html` — entry in `GAME_PANEL_MAP`
-- [ ] `admin.html` — entry in `ADMIN_SETTINGS_ADAPTERS` with `readSettings()` and `restoreSettings(cfg)`
-- [ ] `admin.html` — entry in `SETTINGS_STATUS_ELS`
-- [ ] `admin.html` — `<option>` in `#game-type` dropdown
-- [ ] Game client — Colyseus connect + `settings_update` / `game_started` handlers
-
----
-
-## Common mistakes
-
-| Symptom | Cause | Fix |
+| File | What it is | Who reads it |
 |---|---|---|
-| Settings panel flashes back to Constellation | `roomType` in registry doesn't match `SERVER_GAME_TYPES` key, so `updateRoomsList` doesn't find the room | Make them identical |
-| Admin panel shows 0 players | `super.onJoin/onLeave` not called, or `getPlayers()` returns wrong data | Check both |
-| Settings don't reach the game | `applySettings()` not implemented, or game client not listening for `settings_update` | Implement both |
-| Join URL is wrong | `joinPath` not returning correct URL, or `roomType` in registry points to wrong route | Check registry entry |
-| `update_settings` not received by room | `super.onCreate(options)` was not called | Call it first in `onCreate` |
-| createGame() creates wrong room type | `roomType` in registry is wrong | Must match `gameServer.define()` name in `SERVER_GAME_TYPES` |
+| `game/games/<id>/game.js` | **The manifest.** The one place the game is declared: name, settings, pages, how the admin shows it. | the server, the tests; copied by `games:sync` |
+| `game/games/<id>/rules.js` | **The rules**, as pure functions. | the server, the simulator, the browser page |
+| `game/<id>/index.html` | The player page: draws the state, sends moves. | players |
+| `game/games/<id>/room.js` | *Optional.* Your own Colyseus room class, for games the platform's room cannot run (see below). | the server |
+
+`<id>` is lowercase letters and digits. It is the folder name, the Colyseus room name and the URL
+(`/<id>/<roomId>`); a mismatch is an error.
+
+**Generated copies** (never edit between the markers; `npm run games:sync` rewrites them, `npm run check` fails if they are stale):
+`game/game-registry.js` (what the admin reads) and the join-list and lobby tables in `index.html`.
+
+**Read straight from the manifest at run time:** the server's room table and page routes (`game/lib/games.js`),
+and the admin's settings panel for games with `admin.panel: 'auto'` (`installAutoPanels()` in `admin.html`).
+
+---
+
+## rules.js
+
+Pure functions of plain data. No Colyseus, no `Math.random`, no clock, no DOM. The same file then runs on
+the server (the authority), in the simulator, and in the browser (to grey out illegal buttons).
+
+```js
+init(config, teamCount, rng)   // start state. rng() is seeded: use it for dice and shuffles
+currentTeam(state)             // whose turn, or null once over
+legalMoves(state)              // EVERY legal move for that team; never empty unless the game is over
+apply(state, move)             // a NEW state (never edit the old one); throw Error("why") if illegal
+isTerminal(state)              // is it over?
+result(state)                  // { winner: team | null, scores? }   null = draw
+invariants(state)              // optional: list what is wrong; [] = fine. Checked after every move
+view(state, team)              // optional: what a team may see (fog of war)
+// too many moves to list?  provide  randomMove(state, rng)  and  isLegal(state, move)  instead of legalMoves
+```
+
+State and moves are JSON: they are sent to clients as they are. The full contract is the header of `game/lib/sim.js`.
+
+The simulator (`npm run check`, or `node test/rules.mjs <id>`) plays thousands of seeded games across your
+settings and checks, after every move: invariants, that `apply` is pure and refuses everything not legal,
+that the game always ends, that a stuck position never occurs, that the same seed and moves replay to the same
+state. A failure prints its **seed and the last moves**, so it reproduces exactly:
+`simulate(rules, { config, teams, games: 1, seed: <seed> })`.
+
+## What the platform's room does for you (`game/lib/rules-room.js`)
+
+Declare `rules: './rules.js'` in `game.js` and write no room code. You get:
+
+- **Seats and teams.** A newcomer joins the emptiest team; the admin can move players (`assign_team`).
+  A game cannot start while a team is empty, and the admin is told which.
+- **Team colours.** `config.teamColors`, one per team, shown in the room list and sent to every client.
+- **Settings.** The `fields` in `game.js` become the room's config, validated and clamped; they lock once the game starts.
+- **Turns.** Only a member of the team on move can move. A refused move gets `move_rejected { reason }`.
+- **The admin.** `start_game`, `kick_player`, `set_private`, delete, a live player list.
+- **A replayable game.** The seed and every move are kept and sent in `game_over`.
+
+Messages a page receives: `room_info`, `state_update`, `move_rejected`, `game_started`, `game_over`, `team_update`,
+`settings_update`. A page sends `move { move }` and `request_state`. The top of `rules-room.js` documents each.
+`game/games/_template/client.html` is a complete page; replace the part marked "draw the game".
+
+Limits, deliberately simple: a player who refreshes comes back as a new player on the emptiest team; a team whose
+players all left waits for someone to join it (the admin can delete the room).
+
+## game.js
+
+Validated when it loads (`game/lib/game-def.js`); every mistake is reported at once, naming the field.
+
+| Field | Meaning |
+|---|---|
+| `key`, `roomType`, `label`, `description`, `maxPlayers` | names and capacity. `roomType` = folder name |
+| `teamSupport`, `teamsVia` | `'room'`: the room stores `config.teamColors`. `'url'`: the colours travel in `joinPath`'s URL only |
+| `fields` | settings: `number` (min, max), `checkbox`, `select`, `text`, `url`, each with `label` and `default`. `map`, `multipliers`, `ai-bots` need a hand-written admin panel |
+| `joinPath(roomId, cfg, runtime)` | the URL players open |
+| `rules` / `room` / `legacyRoom` | how the server runs it. `rules` alone = the platform's room |
+| `routes` | pages to serve: `{ get: '/id/:roomId', file }` or `{ use: '/path', dir }`, optional `headers: 'coep' \| 'godot'`. Order matters: the first that answers wins |
+| `shell` | `{ label, page, order }`: the join list and the lobby (`/play/<page>/<id>`) |
+| `admin` | `{ option, status: 'live' \| 'soon' \| 'hidden', panel: 'auto' \| '<panel id>', kick, assignTeam }`. `'soon'` shows it greyed out: set `'live'` when it is ready |
+| `test` | `{ players, create, patch }`: how the tests drive it |
+
+## Team colours (`game/lib/teams.js`)
+
+A colour reaches a game in several shapes (wire entry, admin palette item, join entry, `#rrggbb`, URL params). **Only
+`Teams` converts between them**; nothing else shifts bits (`<< 16`). `Teams.fromPalette(palette, { shape })`,
+`Teams.toHex(entry)`, `Teams.normalizeList(list)`. The wiring check fails if a file packs a colour by hand.
+
+## Avatars
+
+A player's avatar travels as the join option `avatarUrl` (or `avatar`). `RulesRoom` keeps it on the player, and the
+room list's player entries carry `{ name, color, avatarUrl }`, so the lobby can draw the team-coloured avatar ring for
+any game. `BaseGameRoom.getColoredPlayers()` does the same for rooms with their own code.
+
+## A game with its own room code
+
+If the platform's room cannot run your game (a real-time physics game, a game whose rules live in the client such
+as C4D), write `games/<id>/room.js` and put `room: './room.js'` in `game.js`:
+
+```js
+const { BaseGameRoom } = require('../../lib/base-game-room');
+module.exports = class MyRoom extends BaseGameRoom {
+  getPlayers() { return [...] }  getConfig() { return this.config }  getPhase() { return this.phase }  applySettings(s) { ... }
+  onCreate(options) { super.onCreate(options); ... }     // first: it wires force_dispose, kick_player, update_settings
+  onJoin(client, options) { ...; super.onJoin(client, options); }   // last: it publishes the admin player list
+  onLeave(client, consented) { ...; super.onLeave(client, consented); }
+};
+```
+Constellation, GOLAD and Centauri are still classes in `server.js` (`legacyRoom`). GOLAD's rules are already in
+`games/golad/rules.js` and simulated like any other game.
+
+---
+
+## The checks, and what each one is for
+
+`npm run check` (about a minute). `-- --quick`: only the parts needing no server. `-- --full`: also the older
+browser suites (smoke, lobby end-to-end).
+
+| Command | Proves |
+|---|---|
+| `node test/wiring.mjs` | every file that must agree about a game does (W-codes; each says where and how to fix) |
+| `node test/wiring.selftest.mjs` | the wiring check really fails when each rule is broken |
+| `node test/rules.mjs [id]` | thousands of seeded games obey the rules, across your settings |
+| `node test/sim.test.mjs` | the simulator really fails on 18 kinds of broken rules |
+| `node test/rooms.mjs [id]` | every room keeps the platform's promises (P-numbers), with real clients and an admin; for rules games, a whole game over sockets, replayed from its seed |
+| `node test/browser.mjs` | the admin panel, room creation, and the player page, in real browsers through the gateway |
+| `node test/teams.test.mjs`, `roster.test.mjs`, `gamedef.test.mjs`, `golad.test.mjs` | the libraries, and GOLAD's rules against the code they replaced |
+
+`test/rooms.mjs` has a `KNOWN` table for a promise a game does not keep yet: it never fails the run, but goes red the
+moment the promise starts to hold, so the list cannot go stale. It is empty today.
+
+**Honest limits.** These checks prove the listed properties for the games and settings they play; they cannot prove
+that no bug exists. What they cannot see: the game pages of Constellation, GOLAD, Centauri, Geobridge and C4D (their
+rules run in the client or in Godot; only their rooms and, for GOLAD, rules are covered), real-network conditions,
+and anything a player can do that no scenario tries. When you find a bug, add the case to the suite that would have caught it.
+
+## Where things live (and the subtree)
+
+`game/` is shipped to the server as its own repo (`git subtree push --prefix=game ...`), so **everything the server
+`require`s lives inside `game/`** (`game/lib`, `game/games`). `tools/` and `test/` live at the repo root and are not shipped.
+`game/c4d` is a submodule and `game/geobridge/build` a build output: absent in some checkouts, which the wiring check
+reports as a warning, not a failure.
+
+Through the gateway, players reach a game at `/play/<page>/<roomId>` (the gateway strips `/play`). The admin's
+"Join Game" link is `joinPath`'s URL; for most games that URL only resolves on the game server's own port (`:2567`), because the gateway forwards just `/game/*` and `/play/*`. That is how it has always been.

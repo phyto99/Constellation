@@ -13,8 +13,8 @@ const axios = require('axios');
 const Teams = require('./lib/teams');
 const { Player, RoomState } = require('./lib/room-state');
 const { BaseGameRoom } = require('./lib/base-game-room');
-const GeobridgeRoom = require('./games/geobridge/room');
-const C4DRoom = require('./games/c4d/room');
+const { loadGames, mountClient, serverGameTypes } = require('./lib/games');
+const golad = require('./games/golad/rules');   // GOLAD's rules: the room and the AI both play by this
 const { StarSchema, TeamSchema, GameStateSchema } = require('./game-schema');
 const WebSocket = require('ws');
 
@@ -3110,83 +3110,6 @@ const GOLAD_PALETTE = [
     [100,0,25],[80,30,0]
 ];
 
-// ─── GOLAD AI helpers ─────────────────────────────────────────────────────────
-function _goladNeighbors(cells, bs, idx) {
-    const x = idx % bs, y = Math.floor(idx / bs);
-    let t1 = 0, t2 = 0, tg = 0;
-    for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-            if (!dx && !dy) continue;
-            const nx = x+dx, ny = y+dy;
-            if (nx >= 0 && nx < bs && ny >= 0 && ny < bs) {
-                const v = cells[ny*bs+nx];
-                if (v===1) t1++; else if (v===2) t2++; else if (v===3) tg++;
-            }
-        }
-    }
-    return [t1, t2, tg];
-}
-function _goladStep(cells, bs, birth, survive) {
-    const next = new Array(cells.length).fill(0);
-    for (let i = 0; i < cells.length; i++) {
-        const [t1,t2,tg] = _goladNeighbors(cells, bs, i);
-        const total = t1+t2+tg, cur = cells[i];
-        if (cur === 0) { if (birth.includes(total)) next[i] = t1>t2?1:t2>t1?2:3; }
-        else           { next[i] = survive.includes(total) ? cur : 0; }
-    }
-    return next;
-}
-function _goladRatio(cells, myState) {
-    let mine = 0, opp = 0;
-    const os = myState===1?2:1;
-    for (const c of cells) { if (c===myState) mine++; else if (c===os) opp++; }
-    return opp===0 ? (mine>0?1e9:0) : mine/opp;
-}
-function goladDumbAI(cells, bs, myState) {
-    let best=-1, bestScore=-1;
-    for (let i=0;i<cells.length;i++) {
-        if (cells[i]!==0) {
-            const [t1,t2,tg]=_goladNeighbors(cells,bs,i);
-            const oppN=myState===1?t2+tg:t1+tg;
-            if (oppN>bestScore){bestScore=oppN;best=i;}
-        }
-    }
-    return best!==-1?{action:'remove',cellIndex:best}:null;
-}
-function goladOkayAI(cells, bs, myState, birth, survive) {
-    const mine=[];
-    for (let i=0;i<cells.length;i++) if (cells[i]===myState) mine.push(i);
-
-    let bv1=-1,bv2=-1,bestVR=-1;
-    for (let m=0;m<mine.length-1;m++) {
-        for (let n=m+1;n<mine.length;n++) {
-            const t=cells.slice(); t[mine[m]]=0; t[mine[n]]=0;
-            const r=_goladRatio(_goladStep(t,bs,birth,survive),myState);
-            if (r>bestVR){bestVR=r;bv1=mine[m];bv2=mine[n];}
-        }
-    }
-    let bestRatio=-1,bestCell=-1,bestV1=-1,bestV2=-1;
-    if (bv1!==-1) {
-        for (let i=0;i<cells.length;i++) {
-            if (cells[i]===0) {
-                const t=cells.slice(); t[i]=myState; t[bv1]=0; t[bv2]=0;
-                const r=_goladRatio(_goladStep(t,bs,birth,survive),myState);
-                if (r>bestRatio){bestRatio=r;bestCell=i;bestV1=bv1;bestV2=bv2;}
-            }
-        }
-    }
-    for (let i=0;i<cells.length;i++) {
-        if (cells[i]!==0) {
-            const t=cells.slice(); t[i]=0;
-            const r=_goladRatio(_goladStep(t,bs,birth,survive),myState);
-            if (r>bestRatio){bestRatio=r;bestCell=i;bestV1=-1;bestV2=-1;}
-        }
-    }
-    if (bestCell===-1)  return goladDumbAI(cells,bs,myState);
-    if (bestV1===-1)    return {action:'remove',cellIndex:bestCell};
-    return {action:'place',cellIndex:bestCell,ventricle1:bestV1,ventricle2:bestV2};
-}
-
 // ─── GOLAD Room ───────────────────────────────────────────────────────────────
 class GoladRoom extends Room {
     onCreate(options) {
@@ -3256,9 +3179,12 @@ class GoladRoom extends Room {
                     this.refreshMetadata();
                 } else if (msg.type === 'update_settings' && msg.settings) {
                     const s = msg.settings;
-                    if (s.boardSize   !== undefined) this.goladConfig.boardSize  = s.boardSize;
-                    if (s.birth)                     this.goladConfig.birth      = s.birth;
-                    if (s.survive)                   this.goladConfig.survive    = s.survive;
+                    // The board size and the automaton's rules cannot change under a game in progress:
+                    // the cells are already laid out (a changed size garbled the board).
+                    const waiting = this.goladState.gamePhase === 'waiting';
+                    if (waiting && s.boardSize !== undefined) this.goladConfig.boardSize = s.boardSize;
+                    if (waiting && s.birth)                   this.goladConfig.birth     = s.birth;
+                    if (waiting && s.survive)                 this.goladConfig.survive   = s.survive;
                     if (s.p1Type)                    this.goladConfig.p1Type     = s.p1Type;
                     if (s.p2Type)                    this.goladConfig.p2Type     = s.p2Type;
                     if (s.p1Color)                   this.goladConfig.p1Color    = s.p1Color;
@@ -3409,33 +3335,24 @@ class GoladRoom extends Room {
     }
 
     _applyMove(teamIndex, data, isAIMove = false) {
-        const { action, cellIndex, ventricle1, ventricle2 } = data;
+        // Everything about what a move does - which are legal, the automaton step, who has won - is
+        // games/golad/rules.js. An illegal move is ignored, as it always was.
         const cells = this.goladState.cells;
-        const ps    = teamIndex + 1; // cell value: 1 or 2
-
-        if (cellIndex < 0 || cellIndex >= cells.length) return;
-
-        if (action === 'place') {
-            if (cells[cellIndex] !== 0)                               return;
-            if (ventricle1 < 0 || ventricle1 >= cells.length)        return;
-            if (ventricle2 < 0 || ventricle2 >= cells.length)        return;
-            if (cells[ventricle1] !== ps || cells[ventricle2] !== ps) return;
-            if (ventricle1 === ventricle2)                            return;
-            if (ventricle1 === cellIndex || ventricle2 === cellIndex) return;
-            cells[cellIndex] = ps; cells[ventricle1] = 0; cells[ventricle2] = 0;
-        } else if (action === 'remove') {
-            if (cells[cellIndex] === 0) return;
-            cells[cellIndex] = 0;
-        } else { return; }
-
-        this.stepGolad();
+        let after;
+        try {
+            after = golad.apply({
+                bs: this.goladConfig.boardSize, birth: this.goladConfig.birth, survive: this.goladConfig.survive,
+                cells, turn: teamIndex, over: false, winner: -1,
+            }, data);
+        } catch (_) { return; }
+        for (let i = 0; i < cells.length; i++) cells[i] = after.cells[i];
         this.countCells();
 
         const t0 = this.goladState.team0Count;
         const t1 = this.goladState.team1Count;
 
         if (t0 === 0 || t1 === 0) {
-            const w = (t0===0 && t1>0)?1 : (t1===0 && t0>0)?0 : 2;
+            const w = after.winner;
             this.goladState.gamePhase = 'finished';
             this.goladState.winner    = w;
             this.state.gameState = 'finished';
@@ -3486,8 +3403,8 @@ class GoladRoom extends Room {
         const survive = this.goladConfig.survive;
 
         const move = (aiType === 'dumb')
-            ? goladDumbAI(cells, bs, myState)
-            : goladOkayAI(cells, bs, myState, birth, survive);
+            ? golad.ai.dumb(cells, bs, myState)
+            : golad.ai.okay(cells, bs, myState, birth, survive);
 
         if (!move) return;
 
@@ -3502,30 +3419,6 @@ class GoladRoom extends Room {
             if (this.goladState.currentTurn !== turn) return;
             this._applyMove(turn, move, true);
         }, 1800);
-    }
-
-    stepGolad() {
-        const bs=this.goladConfig.boardSize, birth=this.goladConfig.birth,
-              survive=this.goladConfig.survive, cells=this.goladState.cells;
-        const next = new Array(cells.length).fill(0);
-        for (let y=0;y<bs;y++) {
-            for (let x=0;x<bs;x++) {
-                const idx=y*bs+x;
-                let t0n=0,t1n=0,gn=0;
-                for (let dy=-1;dy<=1;dy++) for (let dx=-1;dx<=1;dx++) {
-                    if (!dx&&!dy) continue;
-                    const nx=x+dx,ny=y+dy;
-                    if (nx>=0&&nx<bs&&ny>=0&&ny<bs) {
-                        const ns=cells[ny*bs+nx];
-                        if(ns===1)t0n++;else if(ns===2)t1n++;else if(ns===3)gn++;
-                    }
-                }
-                const tot=t0n+t1n+gn, cur=cells[idx];
-                if (cur===0) { if(birth.indexOf(tot)>=0) next[idx]=t0n>t1n?1:t1n>t0n?2:3; }
-                else         { next[idx]=survive.indexOf(tot)>=0?cur:0; }
-            }
-        }
-        for (let i=0;i<cells.length;i++) cells[i]=next[i];
     }
 
     countCells() {
@@ -4003,8 +3896,6 @@ app.get('/ithkuil-numerals', (_req, res) => res.sendFile(path.join(__dirname, 'i
 // color.html is iframed inside admin.html which has COEP:require-corp —
 // the iframe document must also carry COEP or the browser blocks it as cross-origin
 app.get('/color.html', setCOEPHeaders, (_req, res) => res.sendFile(path.join(__dirname, 'color.html')));
-app.get('/game/:roomId',  (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
-app.get('/golad/:roomId', (req, res) => res.sendFile(path.join(__dirname, 'golad.html')));
 let _colyseusJsCache = null;
 app.get('/colyseus.js', async (req, res) => {
     res.setHeader('Content-Type', 'application/javascript');
@@ -4019,27 +3910,10 @@ app.get('/colyseus.js', async (req, res) => {
         res.status(503).send('// colyseus.js unavailable');
     }
 });
-function godotHeaders(_req, res, next) {
-    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
-    res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
-    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
-    next();
-}
-app.use('/centauri',      godotHeaders, express.static(path.join(__dirname, 'centauri-web')));
-app.get('/centauri/:roomId', godotHeaders, (_req, res) => res.sendFile(path.join(__dirname, 'centauri-web/index.html')));
-app.use('/centauri-web',      godotHeaders, express.static(path.join(__dirname, 'centauri-web')));
-app.use('/centauri-mapmaker', godotHeaders, express.static(path.join(__dirname, 'centauri-mapmaker')));
-
-// Geobridge — static React build served at /geobridge/
-app.use('/geobridge', express.static(path.join(__dirname, 'geobridge/build')));
-app.get('/geobridge/*', (_req, res) => res.sendFile(path.join(__dirname, 'geobridge/build/index.html')));
-
-// C4D — 4D polytope claiming game
-// setCOEPHeaders required: admin.html loads c4d in an iframe and admin has COEP:require-corp
-app.use('/c4d/lib', express.static(path.join(__dirname, 'c4d-lib')));
-app.use('/c4d', setCOEPHeaders, express.static(path.join(__dirname, 'c4d')));
-app.get('/c4d', setCOEPHeaders, (_req, res) => res.sendFile(path.join(__dirname, 'c4d/index.html')));
-app.get('/c4d/:roomId', setCOEPHeaders, (_req, res) => res.sendFile(path.join(__dirname, 'c4d/index.html')));
+// Each game's pages are declared in games/<id>/game.js (routes: [...]); nothing per-game is wired here.
+// Games load once, here, so the routes and the room table below come from the same list.
+const GAMES = loadGames(path.join(__dirname, 'games'));
+GAMES.forEach(game => mountClient(app, express, __dirname, game));
 
 // TTClub player tracking API — admin panel polls this to show who's in the room
 app.get('/ttclub-api/room/:code/players', (req, res) => {
@@ -4090,15 +3964,9 @@ const server = createServer(app);
 const gameServer = new Server({ server, express: app });
 
 // ── Room registry ─────────────────────────────────────────────────────────────
-// To add a new game: create a Room class above, then add one entry here.
-// filterBy restricts matchmaking to clients with matching metadata keys.
-const SERVER_GAME_TYPES = {
-    constellation: { Room: ConstellationRoom },
-    golad:         { Room: GoladRoom },
-    centauri:      { Room: CentauriRoom },
-    geobridge:     { Room: GeobridgeRoom, filterBy: ['sessionCode'] },
-    c4d:           { Room: C4DRoom },
-};
+// Built from games/*/game.js. A game with room: './room.js' brings its own class; the three
+// below are still classes in this file (legacyRoom) until they are moved into their folders.
+const SERVER_GAME_TYPES = serverGameTypes(GAMES, __dirname, { ConstellationRoom, GoladRoom, CentauriRoom });
 
 // AdminRoom is infrastructure, not a player-facing game — define it separately.
 gameServer.define('admin', AdminRoom);

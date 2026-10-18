@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__LABEL__</title>
+<!--
+  The player page for __LABEL__. It does three things and nothing else:
+    1. join the room        (Colyseus, as the server's `room_info` / `state_update` messages describe)
+    2. draw the state       (render() below - this is the part you replace for your game)
+    3. send moves           (room.send('move', { move }) with a move from rules.legalMoves(gs))
+  The rules run here too (the same rules.js the server uses), only to grey out illegal buttons:
+  the server decides, and refuses anything illegal with a reason.
+-->
+<style>
+  :root { --bg:#0e1116; --panel:#171b22; --line:#2a313c; --text:#e6e9ee; --dim:#8b95a5; --accent:#7aa2ff; }
+  @media (prefers-color-scheme: light) { :root { --bg:#f5f6f8; --panel:#fff; --line:#d9dde4; --text:#1b1f27; --dim:#5b6575; --accent:#2f5fd0; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.4 system-ui,sans-serif; min-height:100vh; display:flex; justify-content:center; }
+  main { width:100%; max-width:560px; padding:16px; }
+  h1 { font-size:20px; margin:0 0 12px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:12px; }
+  .row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .chip { width:14px; height:14px; border-radius:50%; border:2px solid var(--line); flex:none; }
+  #status { font-weight:600; }
+  #note { color:var(--dim); min-height:1.4em; }
+  #pile { display:flex; flex-wrap:wrap; gap:6px; min-height:40px; }
+  .stick { width:10px; height:40px; border-radius:3px; background:var(--accent); }
+  button.move { font:inherit; padding:10px 18px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--text); cursor:pointer; }
+  button.move:enabled:hover { border-color:var(--accent); }
+  button.move:disabled { opacity:.4; cursor:not-allowed; }
+  #roster { color:var(--dim); font-size:14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>__LABEL__</h1>
+  <div class="card"><div class="row"><span class="chip" id="chip"></span><span id="status">Connecting…</span></div><div id="note"></div></div>
+  <div class="card"><div id="pile"></div></div>
+  <div class="card"><div class="row" id="moves"></div></div>
+  <div id="roster"></div>
+</main>
+
+<script>
+  // The page lives at <prefix>/__ID__/<roomId>; prefix is '' on the game server and '/play' in the lobby.
+  const here = location.pathname.split('/__ID__/');
+  const prefix = here[0] === location.pathname ? '' : here[0];
+  const roomId = (here[1] || '').split('/')[0];
+  function load(src) { return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('could not load ' + src)); document.head.appendChild(s); }); }
+  const hex = c => '#' + (c >>> 0).toString(16).padStart(6, '0');
+  const $ = id => document.getElementById(id);
+
+  let room, info = { team: null, teamColors: [] }, joined = false, gs = null, phase = 'waiting', turn = null, over = null;
+
+  function render() {
+    const mine = info.team, color = (info.teamColors[mine] || {}).color;
+    $('chip').style.background = color === undefined ? 'transparent' : hex(color);
+    const teamName = i => (info.teamColors[i] && (info.teamColors[i].displayName || info.teamColors[i].name)) || `Team ${i + 1}`;
+    if (!joined) $('status').textContent = 'Connecting…';
+    else if (over) $('status').textContent = over.winner === null ? 'Draw' : (over.winner === mine ? 'You win!' : `${teamName(over.winner)} wins`);
+    else if (phase === 'waiting') $('status').textContent = mine === null ? 'Waiting…' : `You are ${teamName(mine)} - waiting for the host to start`;
+    else $('status').textContent = turn === mine ? 'Your turn' : `${teamName(turn)}'s turn`;
+
+    // ── draw the game: replace from here ─────────────────────────────────────
+    $('pile').innerHTML = gs ? '<div class="stick"></div>'.repeat(gs.sticks) : '';
+    const legal = gs && phase === 'playing' ? __RULES_GLOBAL__.legalMoves(gs) : [];
+    $('moves').innerHTML = '';
+    for (let n = 1; n <= (gs ? gs.maxTake : 0); n++) {
+      const b = document.createElement('button');
+      b.className = 'move'; b.textContent = 'Take ' + n;
+      b.disabled = !(turn === mine && legal.some(m => m.take === n));
+      b.onclick = () => room.send('move', { move: { take: n } });
+      $('moves').appendChild(b);
+    }
+    // ── to here ───────────────────────────────────────────────────────────────
+  }
+
+  (async () => {
+    try {
+      await load(prefix + '/colyseus.js');
+      await load(prefix + '/games/__ID__/rules.js');
+      const q = new URLSearchParams(location.search);
+      let name = q.get('name') || '';
+      try { name = name || localStorage.getItem('playerName') || ''; } catch (_) { /* storage blocked: fine */ }
+      room = await new Colyseus.Client((location.protocol === 'https:' ? 'wss' : 'ws') + '://' + location.host).joinById(roomId, { name, avatarUrl: q.get('avatar') || '' });
+      room.onMessage('room_info', m => { info = m; joined = true; phase = m.phase; render(); });
+      room.onMessage('team_update', m => { info.team = m.team; render(); });
+      room.onMessage('settings_update', m => { info.config = m.config; info.teamColors = m.config.teamColors || info.teamColors; render(); });
+      room.onMessage('state_update', m => { gs = m.gs; phase = m.phase; turn = m.turn; info.team = m.team; $('note').textContent = ''; render(); });
+      room.onMessage('move_rejected', m => { $('note').textContent = m.reason; });
+      room.onMessage('game_started', () => { over = null; });
+      room.onMessage('game_over', m => { over = m.result; phase = 'finished'; render(); });
+      room.onLeave(() => { $('status').textContent = 'Disconnected'; });
+      room.send('request_state');
+    } catch (e) { $('status').textContent = 'Could not join: ' + e.message; }
+  })();
+  render();
+</script>
+</body>
+</html>
