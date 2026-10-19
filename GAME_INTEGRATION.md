@@ -128,7 +128,7 @@ Constellation, GOLAD and Centauri are still classes in `server.js` (`legacyRoom`
 
 ## The checks, and what each one is for
 
-`npm run check` (about a minute). `-- --quick`: only the parts needing no server. `-- --full`: also the older
+`npm run check` (about a minute; it starts its own servers on free ports, so it never collides with a server you or another session already has on :2567 / :3000). `-- --quick`: only the parts needing no server. `-- --full`: also the older
 browser suites (smoke, lobby end-to-end).
 
 | Command | Proves |
