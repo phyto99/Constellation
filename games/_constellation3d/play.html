@@ -56,6 +56,11 @@ body:not(.placement-phase) #shipPicker { display: none; }
 .shipFx.cost { color: rgba(255,255,255,0.38); }
 #shipInfo { margin-bottom: 12px; font-size: 11px; line-height: 1.7; color: rgba(255,255,255,0.7); }
 #shipInfo .shipName { font-size: 11px; }
+#mapsBtn, #mapGalleryClose { background: transparent; color: rgba(255,255,255,0.7); border: 1px solid rgba(255,255,255,0.22); padding: 7px 16px; font-size: 10px; font-weight: 600; letter-spacing: 2.5px; text-transform: uppercase; cursor: pointer; white-space: nowrap; }
+#mapsBtn:hover, #mapGalleryClose:hover { color: #fff; border-color: rgba(255,255,255,0.5); }
+#mapGallery { position: fixed; inset: 0; z-index: 600; background: #000; overflow: auto; padding: 20px 24px 40px; }
+#mapGalleryHead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+#mapGalleryBody { --gal-ink: #fff; --gal-quiet: rgba(255,255,255,0.45); --gal-rule: rgba(255,255,255,0.18); --gal-strong: rgba(255,255,255,0.35); --gal-ground: #000; --gal-wash: rgba(255,255,255,0.08); }
 </style>
 </head>
 <body class="placement-phase">
@@ -65,8 +70,13 @@ body:not(.placement-phase) #shipPicker { display: none; }
     <div id="placementLabel">Pre-Game</div>
     <div id="placementInstruction">Click any node to place your <b style="color:cyan">CYAN</b> HQ</div>
     <div id="placementSubtext">HQ cannot be stolen · Drag to orbit · Scroll to zoom</div>
+    <button id="mapsBtn">Maps</button>
     <button id="launchBtn">LAUNCH GAME &rarr;</button>
   </div>
+</div>
+<div id="mapGallery" hidden>
+  <div id="mapGalleryHead"><div class="panel-label" style="margin:0">Maps</div><button id="mapGalleryClose">Close</button></div>
+  <div id="mapGalleryBody"></div>
 </div>
 <div id="shipPicker">
   <div class="panel-label" id="shipPickerLabel">Choose your ship</div>
@@ -105,6 +115,8 @@ body:not(.placement-phase) #shipPicker { display: none; }
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="mapgen.js"></script>
 <script src="ships.js"></script>
+<script src="library/library.js"></script>
+<script src="gallery.js"></script>
 <script>
 //-- TEXTURES
 function makeCircleTex(sz){sz=sz||64;var c=document.createElement('canvas');c.width=c.height=sz;var ctx=c.getContext('2d'),h=sz/2;ctx.beginPath();ctx.arc(h,h,h*0.84,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();return new THREE.CanvasTexture(c);}
@@ -801,14 +813,17 @@ SpaceStrategyGame.prototype.animate=function(){
 //   #map=<a whole map packed by the mapmaker>                         (what the mapmaker's "play" button sends)
 //   &seed= &nodes= &fill=surface|volume   how to make a map from a model        &place=1   place your own HQ
 //   &ships=hermes,athena,demeter   ship class for cyan, magenta, lime (a team left out: random; cyan left out: you choose)
-//   nothing: a random cloud, like the original prototype
+//   lib:<id>  (as the map) a map from the library, which is bundled in library/library.js so this works from a file too
+//   nothing: a random featured map from the library (a random cloud if there is no library)
 var game;
 window.addEventListener('load',function(){
   var C=window.Cmap3d,q=new URLSearchParams(location.search),hash=location.hash.indexOf('#map=')===0?location.hash.slice(5):null,place=q.has('place');
   var spec=q.get('map')||q.get('model'),say=function(t){document.getElementById('placementInstruction').textContent=t;};
   var random='cloud~'+Math.floor(Math.random()*1e6)+'~450';
+  var lib=window.C3D_LIBRARY,pool=lib&&window.Gallery?lib.catalogue.entries.filter(window.Gallery.featured):[];
+  var starter=pool.length?'lib:'+pool[Math.floor(Math.random()*pool.length)].id:random;
   say('Loading map…');
-  var wanted=hash?Promise.resolve().then(function(){return C.decodeMap(hash);}):C.load(spec||random,{base:location.href,seed:+q.get('seed')||1,nodes:+q.get('nodes')||undefined,fill:q.get('fill')||undefined});
+  var wanted=hash?Promise.resolve().then(function(){return C.decodeMap(hash);}):C.load(spec||starter,{library:lib,base:location.href,seed:+q.get('seed')||1,nodes:+q.get('nodes')||undefined,fill:q.get('fill')||undefined});
   wanted.catch(function(err){
     window.__c3dNote='Could not load that map ('+err.message+'). Playing a random one.';
     return C.load(random);
@@ -820,6 +835,31 @@ window.addEventListener('load',function(){
   });
 });
 window.addEventListener('hashchange',function(){location.reload();});     // a new packed map pasted into the same tab
+
+//-- c3d: MAPS. The library in an overlay: look at the previews, pick one, and the game restarts on it
+//   (keeping the ship you chose). Only before launch: the button is part of the pre-game box.
+(function(){
+  var box=document.getElementById('mapGallery'),body=document.getElementById('mapGalleryBody'),mounted=false;
+  function go(id){
+    var u=new URLSearchParams(),here=new URLSearchParams(location.search);
+    u.set('map','lib:'+id);
+    if(window.game&&window.game.ships.cyan)u.set('ships',window.game.ships.cyan);
+    if(here.has('place'))u.set('place','1');
+    location.href='play.html?'+u.toString();
+  }
+  function open(){
+    box.hidden=false;
+    if(mounted)return; mounted=true;
+    window.Gallery.data().then(function(lib){
+      window.Gallery.mount(body,{library:lib,compact:true,actions:function(e){return [
+        {label:'play',onClick:function(){go(e.id);}},
+        {label:'mapmaker',href:'mapmaker.html?map='+encodeURIComponent('lib:'+e.id),target:'_blank'}];}});
+    }).catch(function(err){body.textContent='The library is not here ('+err.message+'). Build it with: node tools/cmap3d-library.mjs build';});
+  }
+  document.getElementById('mapsBtn').addEventListener('click',open);
+  document.getElementById('mapGalleryClose').addEventListener('click',function(){box.hidden=true;});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!box.hidden)box.hidden=true;});
+})();
 </script>
 </body>
 </html>

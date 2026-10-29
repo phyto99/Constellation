@@ -264,8 +264,26 @@ function decodeMap(text) {
 }
 const isCode = s => { try { parseCode(s); return true; } catch (e) { return false; } };
 
+// The library bundle (library/library.js sets window.C3D_LIBRARY = { catalogue, maps: { id: map file } }) answers
+//   lib:<id>      and      .../library/maps/<id>.json
+// with no download, so a page opened straight from a file can still open every catalogue map.
+// null = not a library address (or, for a library/maps/ path, one the bundle does not have: fetch it instead).
+function fromLibrary(library, spec) {
+  if (!library || !library.maps) return null;
+  const s = String(spec).trim(), has = id => Object.prototype.hasOwnProperty.call(library.maps, id);
+  const byId = /^lib:(.+)$/.exec(s);
+  if (byId) {
+    if (!has(byId[1])) throw new Error(`there is no library map called "${byId[1]}"`);
+    return parse(library.maps[byId[1]]);
+  }
+  const byPath = /(?:^|\/)library\/maps\/([^/?#]+)\.json(?:[?#].*)?$/.exec(s);
+  if (byPath && has(decodeURIComponent(byPath[1]))) return parse(library.maps[decodeURIComponent(byPath[1])]);
+  return null;
+}
+
 // Whatever a page was handed -> a map: a recipe code, a link to a map .json, or a link to a 3D model (.glb .gltf .obj).
-// opts: base     resolve relative links against this (a browser passes location.href)
+// opts: library  the library bundle (see fromLibrary): lib:<id> and library/maps/<id>.json then need no download
+//       base     resolve relative links against this (a browser passes location.href)
 //       seed, nodes, fill   how to make a map from a model (defaults 1, 450, surface)
 //       hq       true: a map with fewer than three HQs gets three fair ones
 //       fetch    default: the global fetch
@@ -274,8 +292,9 @@ async function load(spec, opts) {
   opts = opts || {};
   const doFetch = opts.fetch || ((...a) => globalThis.fetch(...a));
   spec = String(spec).trim();
-  let map;
-  if (isCode(spec)) map = fromCode(spec);
+  let map = fromLibrary(opts.library, spec);
+  if (map) { /* a catalogue map, from the bundle */ }
+  else if (isCode(spec)) map = fromCode(spec);
   else {
     if (!spec || /\s/.test(spec)) throw new Error(`"${spec}" is not a recipe code or a link`);
     let url;
@@ -766,7 +785,7 @@ function buildVolume(mesh) {
 
 return {
   FORMAT, VERSION, SCALE, SHAPES, MIN_NODES, MAX_NODES, MAX_TEAMS, FAIR_RADIUS, DEFAULTS,
-  generate, fromCode, parseCode, recipeCode, normalizeRecipe, meshFromFile, meshFromGLTF, encodeMap, decodeMap, isCode, load,
+  generate, fromCode, parseCode, recipeCode, normalizeRecipe, meshFromFile, meshFromGLTF, encodeMap, decodeMap, isCode, fromLibrary, load,
   toJSON, stringify, parse, validate, fairness, suggestHQ, adjacency, components, bfs, metrics, quality, QUALITY,
   setStar, setHQ, setHQs, toggleEdge, deleteNode,
 };

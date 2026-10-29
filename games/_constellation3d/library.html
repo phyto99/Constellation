@@ -19,21 +19,8 @@ body { background: var(--ground); color: var(--ink); font: 400 13px/20px ui-sans
 main { max-width: 1200px; margin: 0 auto; padding: 24px 16px 48px; }
 h1 { font-size: 20px; line-height: 28px; font-weight: 400; }
 .quiet { color: var(--ink-quiet); }
-.mono, .num { font-family: ui-monospace, "SF Mono", Consolas, monospace; font-variant-numeric: tabular-nums; }
-.bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 16px 0; }
-.bar label { color: var(--ink-quiet); display: flex; align-items: center; gap: 8px; }
-select, input[type=text] { background: var(--ground); color: var(--ink); border: 1px solid var(--rule-strong); border-radius: 2px; padding: 3px 6px; min-height: 28px; font: inherit; }
-input[type=range] { accent-color: var(--ink); width: 120px; }
-a.btn, button { background: var(--ground); color: var(--ink); border: 1px solid var(--rule-strong); border-radius: 2px; padding: 4px 10px; min-height: 30px; font: inherit; text-decoration: none; display: inline-flex; align-items: center; cursor: pointer; }
-a.btn:hover, button:hover { background: var(--wash); }
-:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
-@media (pointer: coarse) { a.btn, button, select, input[type=text] { min-height: 44px; } }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(256px, 1fr)); gap: 16px; margin-top: 16px; }
-.card { border: 1px solid var(--rule); padding: 8px; display: flex; flex-direction: column; gap: 8px; }
-.card img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; background: #0b0b0b; }
-.card .name { font-size: 15px; line-height: 24px; }
-.card .acts { display: flex; gap: 8px; margin-top: auto; }
-.key { margin-top: 8px; font-size: 12px; line-height: 16px; color: var(--ink-quiet); }
+.gal { --gal-ink: var(--ink); --gal-quiet: var(--ink-quiet); --gal-rule: var(--rule); --gal-strong: var(--rule-strong); --gal-ground: var(--ground); --gal-wash: var(--wash); }
+.key { margin: 8px 0 16px; font-size: 12px; line-height: 16px; color: var(--ink-quiet); max-width: 90ch; }
 .s1 { color: var(--slot1); } .s2 { color: var(--slot2); } .s3 { color: var(--slot3); }
 details { margin-top: 32px; }
 summary { cursor: pointer; color: var(--ink-quiet); }
@@ -45,58 +32,32 @@ summary { cursor: pointer; color: var(--ink-quiet); }
 <body>
 <main>
   <h1>Constellation 3D map library</h1>
-  <p class="quiet" id="summary">loading the catalogue…</p>
-  <div class="bar" id="bar" hidden>
-    <label>sort <select id="sort"><option value="score">score</option><option value="name">name</option><option value="nodes">nodes</option><option value="diameter">diameter</option></select></label>
-    <label>min score <input type="range" id="min" min="0" max="100" step="1" value="0"><span class="num" id="minv">0</span></label>
-    <label>licence <select id="lic"><option value="">all</option></select></label>
-    <label>tag <select id="tag"><option value="">all</option></select></label>
-    <label>find <input type="text" id="q" placeholder="name or tag"></label>
-    <span class="quiet" id="count"></span>
-  </div>
-  <div class="key" id="key" hidden>◆ team start slot (<span class="s1">1</span>, <span class="s2">2</span>, <span class="s3">3</span>). Score is 0 to 100 and asserted, not yet measured against play: fair HQ reach and spacing, a playable span, chokepoints, node degree. Hover a score for the parts.</div>
-  <div class="grid" id="grid"></div>
+  <p class="quiet" id="summary">loading the library…</p>
+  <p class="key" id="key" hidden>◆ team start slot (<span class="s1">1</span>, <span class="s2">2</span>, <span class="s3">3</span>). Every map is a file in <b style="font-weight:400">library/maps/</b>; click a preview to look closer. Score is 0 to 100 and asserted, not yet measured against play: fair HQ reach and spacing, a playable span, depth, chokepoints, node degree. Featured means 75 or more and not a test asset.</p>
+  <div id="gallery"></div>
   <p id="msg" hidden></p>
   <details id="rejd" hidden><summary id="rejs"></summary><div class="rej" id="rej"></div></details>
 </main>
+<script src="library/library.js"></script>
+<script src="mapgen.js"></script>
+<script src="gallery.js"></script>
 <script>
 (function () {
 'use strict';
 const $ = id => document.getElementById(id);
 const add = (parent, tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; parent.appendChild(e); return e; };
-let cat = null;
 
-function render() {
-  const min = +$('min').value, lic = $('lic').value, tag = $('tag').value, q = $('q').value.trim().toLowerCase(), sort = $('sort').value;
-  $('minv').textContent = min;
-  const rows = cat.entries.filter(e => e.score >= min && (!lic || e.license === lic) && (!tag || (e.model.tags || []).includes(tag))
-    && (!q || (e.name + ' ' + (e.model.tags || []).join(' ') + ' ' + e.by).toLowerCase().includes(q)));
-  rows.sort((a, b) => sort === 'name' ? a.name.localeCompare(b.name) : sort === 'nodes' ? b.nodes - a.nodes : sort === 'diameter' ? a.metrics.diameter - b.metrics.diameter : b.score - a.score || a.id.localeCompare(b.id));
-  $('count').textContent = `${rows.length} of ${cat.entries.length}`;
-  const grid = $('grid'); grid.replaceChildren();
-  for (const e of rows) {
-    const c = add(grid, 'div', 'card');
-    const img = add(c, 'img'); img.src = 'library/' + e.thumb; img.alt = `${e.name}, the map seen from above`; img.loading = 'lazy'; img.width = 240; img.height = 160;
-    add(c, 'div', 'name', e.name);
-    const s = add(c, 'div', 'num', `score ${e.score} · ${e.nodes} nodes · diameter ${e.metrics.diameter}`);
-    s.title = Object.entries(e.parts).map(([k, v]) => `${k} ${Math.round(v * 100)}%`).join(', ');
-    add(c, 'div', 'quiet', `${e.license}${e.by ? ' · ' + e.by : ''}`);
-    const acts = add(c, 'div', 'acts');
-    const play = add(acts, 'a', 'btn', 'play'); play.href = 'play.html?map=' + encodeURIComponent('library/' + e.file);
-    const open = add(acts, 'a', 'btn', 'open'); open.href = 'mapmaker.html?map=' + encodeURIComponent('library/' + e.file);
-    const dl = add(acts, 'a', 'btn', 'download'); dl.href = 'library/' + e.file; dl.download = e.id + '.json';
-    const src = add(acts, 'a', 'btn', 'model'); src.href = e.model.page || e.model.url; src.target = '_blank'; src.rel = 'noopener';
-  }
-}
-
-fetch('library/catalogue.json').then(r => { if (!r.ok) throw new Error(`library/catalogue.json: HTTP ${r.status}`); return r.json(); }).then(c => {
-  cat = c;
-  $('summary').textContent = `${c.entries.length} maps from ${new Set(c.entries.map(e => e.model.id)).size} models; ${c.rejected.length} models turned away (listed below with the reason).`;
-  [...new Set(c.entries.map(e => e.license))].sort().forEach(l => add($('lic'), 'option', '', l).value = l);
-  [...new Set(c.entries.flatMap(e => e.model.tags || []))].sort().forEach(t => add($('tag'), 'option', '', t).value = t);
-  $('bar').hidden = false; $('key').hidden = false;
-  ['sort', 'min', 'lic', 'tag'].forEach(id => $(id).addEventListener('input', render)); $('q').addEventListener('input', render);
-  render();
+Gallery.data().then(lib => {
+  const c = lib.catalogue, models = new Set(c.entries.filter(e => e.model.provider !== 'generated').map(e => e.model.id)).size;
+  const generated = c.entries.filter(e => e.model.provider === 'generated').length, nFeatured = c.entries.filter(Gallery.featured).length;
+  $('summary').textContent = `${c.entries.length} maps (${nFeatured} featured): ${c.entries.length - generated} from ${models} free 3D models, ${generated} generated shapes. ${c.rejected.length} models were turned away (listed below with the reason).`;
+  $('key').hidden = false;
+  Gallery.mount($('gallery'), { library: lib, actions: e => [
+    { label: 'play', href: 'play.html?map=' + encodeURIComponent('lib:' + e.id) },
+    { label: 'open', href: 'mapmaker.html?map=' + encodeURIComponent('lib:' + e.id), title: 'in the mapmaker' },
+    { label: 'download', onClick: () => Gallery.downloadMap(lib, e.id) },
+    ...(e.model.page ? [{ label: 'model', href: e.model.page, target: '_blank' }] : []),
+  ] });
   if (c.rejected.length) {
     $('rejd').hidden = false; $('rejs').textContent = `turned away (${c.rejected.length})`;
     c.rejected.forEach(r => add($('rej'), 'div', '', `${r.name}: ${r.reason}`));
@@ -104,9 +65,7 @@ fetch('library/catalogue.json').then(r => { if (!r.ok) throw new Error(`library/
 }).catch(err => {
   $('summary').textContent = '';
   $('msg').hidden = false;
-  $('msg').textContent = location.protocol === 'file:'
-    ? 'A page opened from a file cannot read its neighbours. Serve this folder instead (python -m http.server, from games/_constellation3d) and open http://localhost:8000/library.html.'
-    : err.message;
+  $('msg').textContent = `The library is not here (${err.message}). Build it with: node tools/cmap3d-library.mjs build`;
 });
 })();
 </script>

@@ -54,10 +54,17 @@ button.frame { border-color: var(--ink); }
 #edit .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 #edit .info { margin-bottom: 8px; min-height: 20px; }
 #edit .gap { width: 16px; }
+#libOverlay { position: fixed; inset: 0; z-index: 60; background: var(--ground); overflow: auto; padding: 16px 24px 40px; }
+.libhead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+#libbody { --gal-ink: var(--ink); --gal-quiet: var(--ink-quiet); --gal-rule: var(--rule); --gal-strong: var(--rule-strong); --gal-ground: var(--ground); --gal-wash: var(--wash); }
 </style>
 </head>
 <body>
 <div id="stage"></div>
+<div id="libOverlay" hidden>
+  <div class="libhead"><span class="quiet">library</span><button id="libclose" type="button">close</button></div>
+  <div id="libbody"></div>
+</div>
 
 <section class="panel" id="make" aria-label="make">
   <h2>make</h2>
@@ -69,6 +76,7 @@ button.frame { border-color: var(--ink); }
   <div class="row" id="fillrow" hidden><label for="fill">fill</label><div class="grow"><select id="fill"><option value="surface">surface (skin)</option><option value="volume">volume (solid)</option></select></div></div>
   <div class="row"><button id="make-go" class="frame" type="button">make</button><button id="play" type="button" title="play this map in Constellation 3D (a new tab)">play</button><button id="model" type="button">open 3D model</button><input type="file" id="modelfile" accept=".glb,.gltf,.obj" hidden></div>
   <div class="row"><label for="code">code</label><div class="grow"><input type="text" id="code" class="mono" spellcheck="false" autocomplete="off" placeholder="galaxy~8271~450"></div></div>
+  <div class="row"><button id="libbtn" type="button" title="all the catalogue maps, with previews">library</button></div>
   <div class="row"><label for="link">link</label><div class="grow"><input type="text" id="link" class="mono" spellcheck="false" autocomplete="off" placeholder="https://… model.glb, .obj or map.json"></div></div>
   <div class="hint" id="hint"></div>
   <div class="key" aria-label="key">
@@ -110,6 +118,8 @@ button.frame { border-color: var(--ink); }
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="mapgen.js"></script>
+<script src="library/library.js"></script>
+<script src="gallery.js"></script>
 <script>
 (function () {
 'use strict';
@@ -312,6 +322,10 @@ $('modelfile').addEventListener('change', e => {
 // Download from a link, in this browser, and read it: a model becomes a map, a map file opens as it is.
 // The site must allow other pages to fetch from it (raw.githubusercontent.com does; many do not).
 function fromUrl(url) {
+  // a catalogue map (lib:<id> or library/maps/<id>.json) comes out of the bundle: no download, so it works from a file
+  let inBundle = null;
+  try { inBundle = C.fromLibrary(window.C3D_LIBRARY, url); } catch (e) { $('hint').textContent = e.message; return; }
+  if (inBundle) { openParsed(inBundle, decodeURIComponent(String(url).split('/').pop())); return; }
   if (C.isCode(url)) { try { fillControls(C.parseCode(url)); make(); } catch (e) { $('hint').textContent = e.message; } return; }     // a recipe code works here too
   $('hint').textContent = 'downloading…';
   let at;
@@ -437,6 +451,25 @@ function fromAddress() {
 }
 fromAddress();
 addEventListener('hashchange', () => { if (location.hash.startsWith('#map=')) fromAddress(); });     // a new packed map pasted into the same tab
+// library: every catalogue map with a preview; "open" loads it here without leaving the page
+(function () {
+  const overlay = $('libOverlay');
+  let mounted = false;
+  if (window.C3D_LIBRARY) $('libbtn').textContent = `library (${window.C3D_LIBRARY.catalogue.entries.length})`;
+  function openLib() {
+    overlay.hidden = false;
+    if (mounted) return;
+    mounted = true;
+    Gallery.data().then(lib => Gallery.mount($('libbody'), { library: lib, actions: e => [
+      { label: 'open', onClick: () => { if (lib.maps) openParsed(C.parse(lib.maps[e.id]), e.name); else fromUrl('library/' + e.file); overlay.hidden = true; } },
+      { label: 'play', href: 'play.html?map=' + encodeURIComponent('lib:' + e.id), target: '_blank' },
+      { label: 'download', onClick: () => Gallery.downloadMap(lib, e.id) },
+    ] })).catch(err => { $('libbody').textContent = `The library is not here (${err.message}). Build it with: node tools/cmap3d-library.mjs build`; });
+  }
+  $('libbtn').addEventListener('click', openLib);
+  $('libclose').addEventListener('click', () => { overlay.hidden = true; });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !overlay.hidden) overlay.hidden = true; });
+})();
 // play: this map, in the game, in a new tab. A map with no hand edits and a recipe code goes by its short code;
 // anything else is packed whole into the address, so what you see here is exactly what you play.
 $('play').addEventListener('click', () => {
