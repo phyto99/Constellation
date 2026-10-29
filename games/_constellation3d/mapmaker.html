@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Constellation 3D mapmaker</title>
+<style>
+:root {
+  --ground: #0b0b0b; --ink: #f2f2f2; --ink-quiet: #9c9c9c; --wash: #171717; --rule: #2e2e2e; --rule-strong: #8c8c8c;
+  --slot1: #00ffff; --slot2: #ff00ff; --slot3: #00ff00;
+}
+@media (prefers-color-scheme: light) {
+  :root { --ground: #ffffff; --ink: #111111; --ink-quiet: #595959; --wash: #f4f4f4; --rule: #d4d4d4; --rule-strong: #767676;
+    --slot1: #00828a; --slot2: #b3008f; --slot3: #2e7d00; }
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { background: var(--ground); color: var(--ink); font: 400 13px/20px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
+#stage { position: fixed; inset: 0; }
+#stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.panel { position: fixed; background: var(--ground); border: 1px solid var(--rule); padding: 12px 16px; max-height: calc(100vh - 32px); overflow: auto; }
+.panel h2 { font-size: 13px; font-weight: 400; color: var(--ink-quiet); margin-bottom: 8px; }
+.mono, input[type=number], input[type=text].mono, .code { font-family: ui-monospace, "SF Mono", Consolas, monospace; font-variant-numeric: tabular-nums; }
+#make { top: 16px; left: 16px; width: 272px; }
+#check { top: 16px; right: 16px; width: 296px; }
+#edit { bottom: 16px; left: 0; right: 0; margin: 0 auto; width: max-content; max-width: calc(100vw - 32px); }
+.key { color: var(--ink-quiet); font-size: 12px; line-height: 16px; margin-top: 12px; }
+.key div { margin-bottom: 4px; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; min-height: 24px; }
+.row > label { color: var(--ink-quiet); flex: none; width: 52px; }
+.row .grow { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.val { min-width: 36px; text-align: right; }
+input[type=range] { flex: 1; min-width: 0; height: 24px; accent-color: var(--ink); background: transparent; }
+select, input[type=text], input[type=number] { background: var(--ground); color: var(--ink); border: 1px solid var(--rule-strong); border-radius: 2px; padding: 3px 6px; min-height: 28px; font-size: 13px; width: 100%; min-width: 0; }
+button { background: var(--ground); color: var(--ink); border: 1px solid var(--rule-strong); border-radius: 2px; padding: 4px 10px; min-height: 30px; font: inherit; cursor: pointer; white-space: nowrap; }
+button:hover:not(:disabled) { background: var(--wash); }
+button:disabled { color: var(--ink-quiet); border-color: var(--rule); cursor: default; }
+button.on { border-color: var(--ink); }
+button.frame { border-color: var(--ink); }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+@media (pointer: coarse) { button, select, input[type=text], input[type=number] { min-height: 44px; } }
+.hint { color: var(--ink-quiet); font-size: 12px; line-height: 16px; margin-top: 8px; }
+.hint:empty { display: none; }
+.stats div, .msgs div { margin-bottom: 4px; }
+.msgs { margin-top: 8px; }
+.msgs .g { display: inline-block; width: 16px; }
+.table { margin-top: 8px; }
+.table .t { display: flex; gap: 8px; margin-bottom: 4px; }
+.sw { width: 16px; flex: none; text-align: center; }
+.s1 { color: var(--slot1); } .s2 { color: var(--slot2); } .s3 { color: var(--slot3); }
+.quiet { color: var(--ink-quiet); }
+.sep { height: 1px; background: var(--rule); margin: 12px 0; }
+#edit .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#edit .info { margin-bottom: 8px; min-height: 20px; }
+#edit .gap { width: 16px; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+
+<section class="panel" id="make" aria-label="make">
+  <h2>make</h2>
+  <div class="row"><label for="shape">shape</label><div class="grow"><select id="shape"></select></div></div>
+  <div class="row"><label for="seed">seed</label><div class="grow"><input type="number" id="seed" min="0" max="4294967295" step="1"><button id="newseed" type="button">new</button></div></div>
+  <div class="row"><label for="nodes">nodes</label><div class="grow"><input type="range" id="nodes" min="8" max="1500" step="1"><span class="val mono" id="nodesv"></span></div></div>
+  <div class="row"><label for="stars">stars</label><div class="grow"><input type="range" id="stars" min="0" max="100" step="1"><span class="val mono" id="starsv"></span></div></div>
+  <div class="row"><label for="links">links</label><div class="grow"><input type="range" id="links" min="5" max="100" step="1"><span class="val mono" id="linksv"></span></div></div>
+  <div class="row" id="fillrow" hidden><label for="fill">fill</label><div class="grow"><select id="fill"><option value="surface">surface (skin)</option><option value="volume">volume (solid)</option></select></div></div>
+  <div class="row"><button id="make-go" class="frame" type="button">make</button><button id="play" type="button" title="play this map in Constellation 3D (a new tab)">play</button><button id="model" type="button">open 3D model</button><input type="file" id="modelfile" accept=".glb,.gltf,.obj" hidden></div>
+  <div class="row"><label for="code">code</label><div class="grow"><input type="text" id="code" class="mono" spellcheck="false" autocomplete="off" placeholder="galaxy~8271~450"></div></div>
+  <div class="row"><label for="link">link</label><div class="grow"><input type="text" id="link" class="mono" spellcheck="false" autocomplete="off" placeholder="https://… model.glb, .obj or map.json"></div></div>
+  <div class="hint" id="hint"></div>
+  <div class="key" aria-label="key">
+    <div>· node &nbsp; ✶ star (starts as a cluster) &nbsp; <span class="s1">◆</span><span class="s2">◆</span><span class="s3">◆</span> team start slot</div>
+    <div>click a node to select, shift-click a second to link. Drag to orbit, right-drag to pan, wheel to zoom.</div>
+  </div>
+</section>
+
+<section class="panel" id="check" aria-label="check">
+  <h2>check</h2>
+  <div class="stats mono" id="stats"></div>
+  <div class="msgs" id="msgs"></div>
+  <div class="table" id="fair"></div>
+  <div class="sep"></div>
+  <div class="row"><label for="name">name</label><div class="grow"><input type="text" id="name" maxlength="60"></div></div>
+  <div class="row"><label for="author">by</label><div class="grow"><input type="text" id="author" maxlength="60"></div></div>
+  <div class="row"><button id="save" class="frame" type="button">save .json</button><button id="open" type="button">open .json</button><input type="file" id="openfile" accept=".json,application/json" hidden></div>
+  <div class="hint" id="saved"></div>
+  <div class="hint">Departure: hue marks team slot (as in the game), so ok, warning and error are shape and word only.</div>
+</section>
+
+<section class="panel" id="edit" aria-label="edit">
+  <div class="info mono" id="info"></div>
+  <div class="bar">
+    <button id="b-star" type="button">star</button>
+    <button id="b-hq0" type="button"><span class="s1">◆</span> hq 1</button>
+    <button id="b-hq1" type="button"><span class="s2">◆</span> hq 2</button>
+    <button id="b-hq2" type="button"><span class="s3">◆</span> hq 3</button>
+    <button id="b-link" type="button">link</button>
+    <button id="b-del" type="button">delete node</button>
+    <span class="gap"></span>
+    <span class="quiet">auto hq</span>
+    <button id="a2" type="button">2</button><button id="a3" type="button">3</button><button id="a0" type="button">clear</button>
+    <span class="gap"></span>
+    <button id="undo" type="button">undo</button>
+  </div>
+</section>
+
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="mapgen.js"></script>
+<script>
+(function () {
+'use strict';
+const $ = id => document.getElementById(id);
+const C = window.Cmap3d;
+if (!window.THREE) { $('hint').textContent = 'three.js did not load (needs a network).'; return; }
+
+const state = { map: null, mesh: null, meshName: '', credit: null, edited: false, sel: null, other: null, history: [] };
+const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'map';
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const add = (parent, tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; parent.appendChild(e); return e; };
+
+// ── 3D view ──────────────────────────────────────────────────────────────────
+const stage = $('stage');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+stage.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, 1, 1, 8000);
+const target = new THREE.Vector3(), offset = new THREE.Vector3(0, 150, 420);
+
+function tex(draw) {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'); g.fillStyle = g.strokeStyle = '#fff'; draw(g);
+  return new THREE.CanvasTexture(c);
+}
+const T = {
+  dot: tex(g => { g.beginPath(); g.arc(32, 32, 24, 0, 7); g.fill(); }),
+  star: tex(g => { g.beginPath(); for (let i = 0; i < 12; i++) { const r = i % 2 ? 11 : 30, a = i * Math.PI / 6 - Math.PI / 2; g[i ? 'lineTo' : 'moveTo'](32 + Math.cos(a) * r, 32 + Math.sin(a) * r); } g.closePath(); g.fill(); }),
+  diamond: tex(g => { g.beginPath(); g.moveTo(32, 3); g.lineTo(61, 32); g.lineTo(32, 61); g.lineTo(3, 32); g.closePath(); g.fill(); }),
+  ring: tex(g => { g.lineWidth = 5; g.beginPath(); g.arc(32, 32, 27, 0, 7); g.stroke(); }),
+};
+function layer(texture, size, order) {
+  const p = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ map: texture, size, sizeAttenuation: true, transparent: true, alphaTest: 0.2, depthWrite: false }));
+  p.renderOrder = order; p.frustumCulled = false; p.visible = false; scene.add(p); return p;
+}
+// A fresh geometry each time, the old one disposed, so the GPU buffers do not pile up across edits.
+const setPts = (p, arr) => { const old = p.geometry; p.geometry = new THREE.BufferGeometry(); p.geometry.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); old.dispose(); p.visible = arr.length > 0; };
+const edges = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial());
+edges.renderOrder = 0; edges.frustumCulled = false; scene.add(edges);
+const plainL = layer(T.dot, 7, 1), starL = layer(T.star, 22, 2), hqL = [0, 1, 2].map(() => layer(T.diamond, 28, 3));
+const selL = layer(T.ring, 36, 4), otherL = layer(T.ring, 36, 4);
+
+function applyTheme() {
+  const ground = new THREE.Color(css('--ground')), ink = new THREE.Color(css('--ink')), quiet = new THREE.Color(css('--ink-quiet'));
+  scene.background = ground;
+  edges.material.color.copy(ink).lerp(ground, 0.6);
+  plainL.material.color.copy(ink).lerp(ground, 0.15);
+  starL.material.color.copy(ink); selL.material.color.copy(ink); otherL.material.color.copy(quiet);
+  hqL.forEach((l, i) => l.material.color.set(css('--slot' + (i + 1))));
+}
+if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+
+function resize() { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize);
+
+function frame() {
+  const m = state.map; if (!m || !m.pos.length) return;
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const p of m.pos) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]); }
+  target.set((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2);
+  const size = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2], 50);
+  offset.set(0, 0.8, 1).normalize().multiplyScalar(size * 1.15);
+}
+
+// ── draw the current map ─────────────────────────────────────────────────────
+function rebuild() {
+  const m = state.map; if (!m) return;
+  const starSet = new Set(m.stars), hqSet = new Set(m.hq.filter(v => v != null)), plain = [], stars = [], ed = [];
+  m.pos.forEach((p, i) => { if (!hqSet.has(i)) (starSet.has(i) ? stars : plain).push(p[0], p[1], p[2]); });
+  for (const [a, b] of m.edges) ed.push(...m.pos[a], ...m.pos[b]);
+  setPts(plainL, plain); setPts(starL, stars);
+  const old = edges.geometry; edges.geometry = new THREE.BufferGeometry();
+  edges.geometry.setAttribute('position', new THREE.Float32BufferAttribute(ed, 3)); old.dispose();
+  rebuildMarks();
+}
+// the parts that move on a click: the HQ diamonds and the selection rings
+function rebuildMarks() {
+  const m = state.map; if (!m) return;
+  hqL.forEach((l, s) => setPts(l, m.hq[s] == null ? [] : m.pos[m.hq[s]]));
+  setPts(selL, state.sel == null ? [] : m.pos[state.sel]);
+  setPts(otherL, state.other == null ? [] : m.pos[state.other]);
+}
+
+// ── the panels ───────────────────────────────────────────────────────────────
+const hasEdge = (m, a, b) => m.edges.some(e => (e[0] === a && e[1] === b) || (e[0] === b && e[1] === a));
+function refreshPanels() {
+  const m = state.map; if (!m) return;
+  const v = C.validate(m), s = v.stats;
+  $('stats').replaceChildren();
+  add($('stats'), 'div', '', `${s.nodes} nodes · ${s.edges} edges · degree ${s.avgDegree}`);
+  add($('stats'), 'div', '', `${s.stars} stars · ${s.hqs} hq · ${s.components} piece${s.components === 1 ? '' : 's'}`);
+  const q = C.quality(m);
+  add($('stats'), 'div', '', s.hqs >= 2 ? `quality ${q.score}` : 'quality: place HQs to score fairness');
+  add($('stats'), 'div', 'quiet', `diameter ${q.metrics.diameter} hops · chokepoints ${Math.round(q.metrics.chokepoints * 100)}%`);
+  if (s.hqs >= 2 && !q.pass) add($('stats'), 'div', 'quiet', 'not catalogue-ready: ' + q.fails.map(f => f.replace('gate: ', '')).join(', '));
+  if (m.credit && (m.credit.by || m.credit.license)) add($('stats'), 'div', 'quiet', `model: ${m.credit.by || '?'} · ${m.credit.license || '?'}`);
+  const box = $('msgs'); box.replaceChildren();
+  v.errors.forEach(t => { const d = add(box, 'div'); add(d, 'span', 'g', '■'); d.append('error ' + t); });
+  v.warnings.forEach(t => { const d = add(box, 'div'); add(d, 'span', 'g', '●'); d.append('warning ' + t); });
+  if (!v.errors.length && !v.warnings.length) { const d = add(box, 'div'); add(d, 'span', 'g', '▲'); d.append('ok'); }
+  const fair = $('fair'); fair.replaceChildren();
+  if (v.fair) {
+    v.fair.reach.forEach(r => { const d = add(fair, 'div', 't'); add(d, 'span', 'sw s' + (r.slot + 1), '◆'); add(d, 'span', 'mono', `hq ${r.slot + 1}  reach ${r.nodes} nodes · ${r.stars} stars in ${C.FAIR_RADIUS} hops`); });
+    v.fair.pairs.forEach(p => { const d = add(fair, 'div', 't quiet'); add(d, 'span', 'sw', ''); add(d, 'span', 'mono', `${p.a + 1}–${p.b + 1}  ${p.hops < 0 ? 'no path' : p.hops + ' hops'} · ${p.distance} apart`); });
+  }
+  $('save').disabled = v.errors.length > 0;
+  $('save').title = v.errors.length ? 'fix the errors first' : '';
+  if (document.activeElement !== $('name')) $('name').value = m.name;
+  if (document.activeElement !== $('author')) $('author').value = m.author || '';
+  const code = m.recipe ? C.recipeCode(m.recipe) : null;
+  if (document.activeElement !== $('code')) $('code').value = code && !state.edited ? code : '';
+  $('code').placeholder = m.recipe && m.recipe.shape === 'mesh' ? 'a model map has no code' : 'galaxy~8271~450';
+  refreshEdit();
+}
+function refreshEdit() {
+  const m = state.map, sel = state.sel, oth = state.other;
+  const one = sel != null;
+  let info = 'select a node';
+  if (one) {
+    const deg = m.edges.filter(e => e[0] === sel || e[1] === sel).length;
+    const slot = m.hq.indexOf(sel);
+    info = `node ${sel} · ${deg} links · ${slot >= 0 ? 'hq ' + (slot + 1) : m.stars.includes(sel) ? 'star' : 'plain'}`;
+    if (oth != null) info += `   and node ${oth} · ${hasEdge(m, sel, oth) ? 'linked' : 'not linked'}`;
+  }
+  $('info').textContent = info + (state.edited ? '   (edited)' : '');
+  const slotOf = m.hq.indexOf(sel);
+  $('b-star').disabled = !one || slotOf >= 0;
+  $('b-star').classList.toggle('on', one && m.stars.includes(sel));
+  for (let s = 0; s < 3; s++) { $('b-hq' + s).disabled = !one; $('b-hq' + s).classList.toggle('on', one && m.hq[s] === sel); }
+  $('b-link').disabled = !(one && oth != null && sel !== oth);
+  $('b-link').textContent = one && oth != null && hasEdge(m, sel, oth) ? 'unlink' : 'link';
+  $('b-del').disabled = !one;
+  $('undo').disabled = !state.history.length;
+}
+function show(map, opts) {
+  state.map = map; state.sel = state.other = null;
+  if (!opts || !opts.keepHistory) { state.history = []; state.edited = false; }
+  rebuild(); refreshPanels();
+}
+
+// ── making a map ─────────────────────────────────────────────────────────────
+const shapeSel = $('shape');
+C.SHAPES.forEach(s => add(shapeSel, 'option', '', s));
+const readRecipe = () => {
+  const model = shapeSel.value === 'model';
+  return { shape: model ? 'mesh' : shapeSel.value, seed: +$('seed').value, nodes: +$('nodes').value, stars: +$('stars').value / 100, links: +$('links').value / 100, fill: $('fill').value, source: model ? state.meshName : undefined };
+};
+function fillControls(rc) {
+  if (rc.shape === 'mesh') { if (state.mesh) shapeSel.value = 'model'; } else if (C.SHAPES.includes(rc.shape)) shapeSel.value = rc.shape;
+  if (Number.isFinite(rc.seed)) $('seed').value = rc.seed;
+  if (Number.isFinite(rc.nodes)) $('nodes').value = rc.nodes;
+  if (Number.isFinite(rc.stars)) $('stars').value = Math.round(rc.stars * 100);
+  if (Number.isFinite(rc.links)) $('links').value = Math.round(rc.links * 100);
+  if (rc.fill) $('fill').value = rc.fill;
+  labels();
+}
+function labels() {
+  $('nodesv').textContent = $('nodes').value; $('starsv').textContent = $('stars').value + '%'; $('linksv').textContent = $('links').value + '%';
+  $('fillrow').hidden = shapeSel.value !== 'model';
+}
+function make() {
+  $('hint').textContent = '';
+  try {
+    const keep = state.map ? { name: state.map.name, author: state.map.author } : null;
+    const map = C.generate(readRecipe(), state.mesh);
+    if (keep && keep.author) map.author = keep.author;
+    if (map.recipe.shape === 'mesh' && state.credit) { map.credit = state.credit; if (!map.author) map.author = state.credit.by; }
+    show(map); frame();
+  } catch (e) { $('hint').textContent = e.message; }
+}
+// A control changed: remake at once, unless that would throw away hand edits (then the button decides).
+function changed() {
+  labels();
+  if (state.edited) { $('hint').textContent = 'edits kept. press make to start over with these settings.'; return; }
+  make();
+}
+['nodes', 'stars', 'links'].forEach(id => { $(id).addEventListener('input', labels); $(id).addEventListener('change', changed); });
+shapeSel.addEventListener('change', changed); $('fill').addEventListener('change', changed); $('seed').addEventListener('change', changed);
+$('newseed').addEventListener('click', () => { $('seed').value = Math.floor(Math.random() * 1e6); changed(); });
+$('make-go').addEventListener('click', make);
+$('code').addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  try { fillControls(C.parseCode($('code').value)); make(); } catch (err) { $('hint').textContent = err.message; }
+});
+$('model').addEventListener('click', () => $('modelfile').click());
+// A 3D model in hand (from a file or a link): it becomes the shape, and the map is made from it.
+// `credit` says where it came from; it travels into the map file, so a CC-BY credit is never lost.
+function useModel(name, mesh, credit) {
+  state.mesh = mesh; state.meshName = name; state.credit = credit || null;
+  if (!shapeSel.querySelector('option[value=model]')) add(shapeSel, 'option', '', 'model').value = 'model';
+  shapeSel.querySelector('option[value=model]').textContent = 'model: ' + name;
+  shapeSel.value = 'model'; labels();
+  state.edited = false; make();
+}
+$('modelfile').addEventListener('change', e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  f.arrayBuffer().then(buf => useModel(f.name, C.meshFromFile(f.name, buf), null)).catch(err => { $('hint').textContent = err.message; });
+});
+// Download from a link, in this browser, and read it: a model becomes a map, a map file opens as it is.
+// The site must allow other pages to fetch from it (raw.githubusercontent.com does; many do not).
+function fromUrl(url) {
+  if (C.isCode(url)) { try { fillControls(C.parseCode(url)); make(); } catch (e) { $('hint').textContent = e.message; } return; }     // a recipe code works here too
+  $('hint').textContent = 'downloading…';
+  let at;
+  try { if (/\s/.test(url)) throw new Error('space'); at = new URL(url, location.href); } catch (e) { $('hint').textContent = `"${url}" is not a link`; return; }
+  const get = u => fetch(u).then(r => { if (!r.ok) throw new Error(`${new URL(u).host} answered ${r.status} for ${decodeURIComponent(new URL(u).pathname.split('/').pop())}`); return r.arrayBuffer(); });
+  get(at.href).then(buf => {
+    const name = decodeURIComponent(at.pathname.split('/').pop() || 'model'), credit = { source: at.href, license: '', by: '' };
+    if (/\.json$/i.test(name)) return openMap(JSON.parse(new TextDecoder().decode(buf)), name);     // make() and openMap() set the hint themselves
+    if (/\.gltf$/i.test(name)) {                       // its geometry may sit in an outside .bin: fetch those, next to it
+      const json = JSON.parse(new TextDecoder().decode(buf));
+      return Promise.all((json.buffers || []).map(b => b.uri && !b.uri.startsWith('data:') ? get(new URL(b.uri, at.href).href) : null))
+        .then(bufs => useModel(name, C.meshFromGLTF(json, bufs), credit));
+    }
+    useModel(name, C.meshFromFile(name, buf), credit);
+  }).catch(err => {
+    $('hint').textContent = err instanceof TypeError ? `could not download from ${at.host}: it may not allow other pages to fetch its files, or you are offline` : err.message;
+  });
+}
+$('link').addEventListener('keydown', e => { if (e.key === 'Enter' && $('link').value.trim()) fromUrl($('link').value.trim()); });
+
+// ── editing ──────────────────────────────────────────────────────────────────
+const snapshot = () => JSON.parse(JSON.stringify({ pos: state.map.pos, edges: state.map.edges, stars: state.map.stars, hq: state.map.hq }));
+function edit(fn) {
+  if (!state.map) return;
+  state.history.push(snapshot()); if (state.history.length > 60) state.history.shift();
+  fn(state.map); state.edited = true; rebuild(); refreshPanels();
+}
+$('b-star').addEventListener('click', () => edit(m => C.setStar(m, state.sel, !m.stars.includes(state.sel))));
+[0, 1, 2].forEach(s => $('b-hq' + s).addEventListener('click', () => edit(m => C.setHQ(m, s, m.hq[s] === state.sel ? null : state.sel))));
+$('b-link').addEventListener('click', () => edit(m => C.toggleEdge(m, state.sel, state.other)));
+$('b-del').addEventListener('click', () => { const i = state.sel; edit(m => { C.deleteNode(m, i); state.sel = state.other = null; }); });
+$('a2').addEventListener('click', () => edit(m => C.setHQs(m, C.suggestHQ(m, 2))));
+$('a3').addEventListener('click', () => edit(m => C.setHQs(m, C.suggestHQ(m, 3))));
+$('a0').addEventListener('click', () => edit(m => C.setHQs(m, [])));
+$('undo').addEventListener('click', () => {
+  const s = state.history.pop(); if (!s) return;
+  Object.assign(state.map, s); state.sel = state.other = null; rebuild(); refreshPanels();
+});
+$('name').addEventListener('input', e => { if (state.map) state.map.name = e.target.value; });
+$('author').addEventListener('input', e => { if (state.map) state.map.author = e.target.value; });
+
+// ── files ────────────────────────────────────────────────────────────────────
+$('save').addEventListener('click', () => {
+  const m = state.map; if (!m) return;
+  m.id = slug(m.name);
+  const url = URL.createObjectURL(new Blob([C.stringify(m)], { type: 'application/json' }));
+  const a = document.createElement('a'); a.href = url; a.download = m.id + '.json'; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  $('saved').textContent = `${m.id}.json downloaded. Put it in game/games/constellation3d/maps/.`;
+});
+$('open').addEventListener('click', () => $('openfile').click());
+function openMap(obj, name) { openParsed(C.parse(obj), name); }
+function openParsed(map, name) {
+  state.edited = false; show(map); frame();
+  if (map.recipe) fillControls(C.normalizeRecipe(map.recipe));
+  $('saved').textContent = `opened ${name}`;
+  $('hint').textContent = map.recipe && map.recipe.shape === 'mesh' && !state.mesh ? 'made from a model: open the model to remake it.' : '';
+}
+$('openfile').addEventListener('change', e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  f.text().then(t => openMap(JSON.parse(t), f.name)).catch(err => { $('saved').textContent = `${f.name}: ${err.message}`; });
+});
+
+// ── camera and picking ───────────────────────────────────────────────────────
+let drag = null;
+const el = renderer.domElement;
+el.addEventListener('contextmenu', e => e.preventDefault());
+el.addEventListener('pointerdown', e => { el.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, pan: e.button === 2, moved: false, shift: e.shiftKey || e.ctrlKey || e.metaKey }; });
+el.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
+  if (Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) > 4) drag.moved = true;
+  if (!drag.moved) return;
+  if (drag.pan) {
+    const k = offset.length() * 0.0016, right = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 0), up = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 1);
+    target.addScaledVector(right, -dx * k).addScaledVector(up, dy * k);
+  } else {
+    const sph = new THREE.Spherical().setFromVector3(offset);
+    sph.theta -= dx * 0.008; sph.phi = Math.max(0.05, Math.min(Math.PI - 0.05, sph.phi - dy * 0.008));
+    offset.setFromSpherical(sph);
+  }
+});
+el.addEventListener('pointerup', e => { const d = drag; drag = null; if (d && !d.moved && e.button === 0) pick(e.clientX, e.clientY, d.shift); });
+el.addEventListener('wheel', e => { e.preventDefault(); offset.multiplyScalar(1 + (e.deltaY > 0 ? 1 : -1) * 0.1); }, { passive: false });
+function pick(cx, cy, second) {
+  const m = state.map; if (!m) return;
+  // the node nearest the click on screen (within 14px); where two overlap, the one nearer the camera wins
+  let best = -1, bs = Infinity;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < m.pos.length; i++) {
+    v.set(m.pos[i][0], m.pos[i][1], m.pos[i][2]).project(camera);
+    if (v.z < -1 || v.z > 1) continue;
+    const dx = (v.x + 1) / 2 * innerWidth - cx, dy = (1 - v.y) / 2 * innerHeight - cy, d = dx * dx + dy * dy;
+    if (d > 196) continue;
+    const score = d + (v.z + 1) * 60;
+    if (score < bs) { bs = score; best = i; }
+  }
+  if (best < 0) { state.sel = state.other = null; }
+  else if (second && state.sel != null && best !== state.sel) state.other = best;
+  else if (state.sel === best && state.other == null) state.sel = null;
+  else { state.sel = best; state.other = null; }
+  rebuildMarks(); refreshEdit();
+}
+
+// ── go ───────────────────────────────────────────────────────────────────────
+function loop() {
+  requestAnimationFrame(loop);
+  camera.position.copy(target).add(offset); camera.lookAt(target);
+  renderer.render(scene, camera);
+}
+resize(); applyTheme();
+shapeSel.value = 'galaxy';
+fillControls({ seed: Math.floor(Math.random() * 1e6), nodes: C.DEFAULTS.nodes, stars: C.DEFAULTS.stars, links: C.DEFAULTS.links });
+make(); loop();
+// A page address can carry the thing to open:
+//   ?model=<link to a .glb .gltf .obj>   ?map=<link to a map .json, or a recipe code such as galaxy~8271~450>
+//   #map=<a whole map packed by encodeMap: what the game's "mapmaker" link and this page's "play" button send>
+function fromAddress() {
+  const q = new URLSearchParams(location.search), link = q.get('map') || q.get('model');
+  if (location.hash.startsWith('#map=')) {
+    try { openParsed(C.decodeMap(location.hash.slice(5)), 'the map in the address'); } catch (e) { $('hint').textContent = e.message; }
+  } else if (link) { $('link').value = link; fromUrl(link); }
+}
+fromAddress();
+addEventListener('hashchange', () => { if (location.hash.startsWith('#map=')) fromAddress(); });     // a new packed map pasted into the same tab
+// play: this map, in the game, in a new tab. A map with no hand edits and a recipe code goes by its short code;
+// anything else is packed whole into the address, so what you see here is exactly what you play.
+$('play').addEventListener('click', () => {
+  const m = state.map; if (!m) return;
+  const code = m.recipe && m.recipe.shape !== 'mesh' && !state.edited && !m.hq.some(v => v != null) ? C.recipeCode(m.recipe) : null;
+  const url = new URL('play.html', location.href);
+  if (code) url.search = '?map=' + encodeURIComponent(code); else url.hash = '#map=' + C.encodeMap(m);
+  window.open(url.href, '_blank');
+});
+// for the test (test/constellation3d_mapmaker.mjs): where a node is on screen
+window.__mapmaker = { state, select: i => { state.sel = i; state.other = null; rebuildMarks(); refreshEdit(); }, screenOf: i => { const v = new THREE.Vector3(...state.map.pos[i]).project(camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight, z: v.z }; } };
+})();
+</script>
+</body>
+</html>

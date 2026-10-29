@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Constellation 3D</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #000; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif; color: #fff; font-size: 12px; }
+#gameContainer { position: relative; width: 100vw; height: 100vh; }
+.panel { position: absolute; background: #000; border: 1px solid rgba(255,255,255,0.18); padding: 13px 15px; z-index: 100; }
+.panel-label { font-size: 9px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: rgba(255,255,255,0.28); margin-bottom: 11px; }
+#panelSettings { top: 16px; left: 16px; width: 234px; }
+.setting-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.setting-row:last-child { margin-bottom: 0; }
+.setting-name { font-size: 11px; color: rgba(255,255,255,0.5); white-space: nowrap; }
+.setting-right { display: flex; align-items: center; gap: 9px; }
+.setting-val { font-size: 11px; color: #fff; min-width: 28px; text-align: right; font-variant-numeric: tabular-nums; }
+input[type=range] { width: 82px; height: 2px; -webkit-appearance: none; background: rgba(255,255,255,0.2); outline: none; cursor: pointer; }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 9px; height: 9px; background: #fff; border-radius: 50%; cursor: pointer; }
+#panelStats { top: 16px; right: 16px; display: flex; gap: 24px; }
+.stat-block { display: flex; flex-direction: column; align-items: center; }
+.stat-num { font-size: 26px; line-height: 1; font-weight: 300; font-variant-numeric: tabular-nums; }
+.stat-lbl { font-size: 9px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: rgba(255,255,255,0.28); margin-top: 4px; }
+#panelPlay { bottom: 16px; left: 16px; width: 200px; }
+#colorSelector { display: flex; gap: 9px; margin-bottom: 12px; }
+.colorBtn { width: 20px; height: 20px; border: 1px solid rgba(255,255,255,0.22); cursor: pointer; }
+.colorBtn.active { border: 1px solid rgba(255,255,255,0.85); }
+.controls { border-top: 1px solid rgba(255,255,255,0.1); padding-top: 10px; line-height: 2.2; color: rgba(255,255,255,0.38); font-size: 11px; }
+.controls b { color: rgba(255,255,255,0.7); font-weight: 500; }
+#actionHint { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); background: #000; border: 1px solid rgba(255,255,255,0.18); padding: 5px 14px; font-size: 11px; color: rgba(255,255,255,0.5); pointer-events: none; opacity: 0; transition: opacity 0.3s; white-space: nowrap; z-index:200; }
+#actionHint.show { opacity: 1; }
+#placementOverlay { position: absolute; top: 0; left: 0; right: 0; z-index: 300; display: flex; flex-direction: row; align-items: center; justify-content: center; pointer-events: none; }
+#placementBox { background: #000; border: 1px solid rgba(255,255,255,0.22); border-top: none; padding: 14px 32px; text-align: center; pointer-events: auto; display: flex; align-items: center; gap: 28px; }
+#placementLabel { font-size: 9px; font-weight: 600; letter-spacing: 2.5px; text-transform: uppercase; color: rgba(255,255,255,0.3); white-space: nowrap; }
+#placementInstruction { font-size: 12px; font-weight: 300; color: rgba(255,255,255,0.75); line-height: 1.4; white-space: nowrap; }
+#placementInstruction b { font-weight: 600; }
+#placementSubtext { font-size: 10px; color: rgba(255,255,255,0.28); letter-spacing: 0.5px; white-space: nowrap; }
+#launchBtn { display: none; background: #fff; color: #000; border: none; padding: 7px 22px; font-size: 10px; font-weight: 700; letter-spacing: 2.5px; text-transform: uppercase; cursor: pointer; white-space: nowrap; }
+#launchBtn:hover { background: #e0e0e0; }
+#panelSettings, #panelStats, #panelPlay { transition: opacity 0.4s; }
+body.placement-phase #panelSettings, body.placement-phase #panelStats, body.placement-phase #panelPlay { opacity: 0.25; pointer-events: none; }
+#panelSettings a { color: rgba(255,255,255,0.7); font-size: 11px; }
+#panelSettings a:hover { color: #fff; }
+.map-credit { font-size: 10px; color: rgba(255,255,255,0.38); white-space: normal; max-width: 120px; }
+#launchBtn:disabled { background: transparent; color: rgba(255,255,255,0.4); border: 1px solid rgba(255,255,255,0.22); cursor: default; }
+#shipPicker { position: absolute; top: 74px; left: 50%; transform: translateX(-50%); z-index: 300; background: #000; border: 1px solid rgba(255,255,255,0.18); padding: 13px 15px; }
+body:not(.placement-phase) #shipPicker { display: none; }
+#shipCards { display: flex; gap: 10px; }
+.shipCard { width: 178px; border: 1px solid rgba(255,255,255,0.18); padding: 10px 12px; cursor: pointer; background: #000; }
+.shipCard:hover { border-color: rgba(255,255,255,0.5); }
+.shipCard.active { border-color: rgba(255,255,255,0.9); }
+.shipName { font-size: 13px; color: #fff; }
+.shipEpithet { font-size: 10px; color: rgba(255,255,255,0.38); margin-bottom: 8px; }
+.shipFx { font-size: 11px; line-height: 1.7; color: rgba(255,255,255,0.7); }
+.shipFx.cost { color: rgba(255,255,255,0.38); }
+#shipInfo { margin-bottom: 12px; font-size: 11px; line-height: 1.7; color: rgba(255,255,255,0.7); }
+#shipInfo .shipName { font-size: 11px; }
+</style>
+</head>
+<body class="placement-phase">
+<div id="gameContainer">
+<div id="placementOverlay">
+  <div id="placementBox">
+    <div id="placementLabel">Pre-Game</div>
+    <div id="placementInstruction">Click any node to place your <b style="color:cyan">CYAN</b> HQ</div>
+    <div id="placementSubtext">HQ cannot be stolen · Drag to orbit · Scroll to zoom</div>
+    <button id="launchBtn">LAUNCH GAME &rarr;</button>
+  </div>
+</div>
+<div id="shipPicker">
+  <div class="panel-label" id="shipPickerLabel">Choose your ship</div>
+  <div id="shipCards"></div>
+</div>
+<div class="panel" id="panelSettings">
+  <div class="panel-label">Settings</div>
+  <div class="setting-row"><span class="setting-name">Map</span><div class="setting-right"><span class="setting-val" id="mapName" style="text-align:right;min-width:0">loading&hellip;</span></div></div>
+  <div class="setting-row"><span class="setting-name map-credit" id="mapCredit"></span><div class="setting-right"><a id="mapLink" href="mapmaker.html" target="_blank" rel="noopener">mapmaker</a></div></div>
+  <div class="setting-row"><span class="setting-name">Clusters %</span><div class="setting-right"><input type="range" id="clusterSlider" min="0" max="100" value="30"><span class="setting-val"><span id="clusterPct">30</span>%</span></div></div>
+  <div class="setting-row"><span class="setting-name">Max Reinforce</span><div class="setting-right"><input type="range" id="reinforceSlider" min="1" max="8" value="4"><span class="setting-val" id="reinforceVal">4</span></div></div>
+  <div class="setting-row"><span class="setting-name">Cascade Distance</span><div class="setting-right"><input type="range" id="cascadeDistSlider" min="1" max="20" value="2"><span class="setting-val" id="cascadeDistVal">2</span></div></div>
+  <div class="setting-row"><span class="setting-name">Claim Speed (ms)</span><div class="setting-right"><input type="range" id="claimSlider" min="300" max="3000" step="100" value="1200"><span class="setting-val" id="claimVal">1200</span></div></div>
+</div>
+<div class="panel" id="panelStats">
+  <div class="stat-block"><div class="stat-num" id="collectedCount">0</div><div class="stat-lbl">Stars</div></div>
+  <div class="stat-block"><div class="stat-num" id="clusterCount">0</div><div class="stat-lbl">Nodes</div></div>
+</div>
+<div class="panel" id="panelPlay">
+  <div class="panel-label">Team</div>
+  <div id="colorSelector">
+    <div class="colorBtn active" style="background:cyan" data-color="cyan"></div>
+    <div class="colorBtn" style="background:magenta" data-color="magenta"></div>
+    <div class="colorBtn" style="background:lime" data-color="lime"></div>
+  </div>
+  <div id="shipInfo"></div>
+  <div class="controls">
+    <div><b>Click</b> &mdash; move ship</div>
+    <div><b>Stay</b> on node to claim/reinforce</div>
+    <div><b>Space</b> &mdash; cascade (2&starf;)</div>
+    <div><b>Drag</b> orbit &nbsp;&middot;&nbsp; <b>Wheel</b> zoom</div>
+  </div>
+</div>
+<div id="actionHint"></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="mapgen.js"></script>
+<script src="ships.js"></script>
+<script>
+//-- TEXTURES
+function makeCircleTex(sz){sz=sz||64;var c=document.createElement('canvas');c.width=c.height=sz;var ctx=c.getContext('2d'),h=sz/2;ctx.beginPath();ctx.arc(h,h,h*0.84,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();return new THREE.CanvasTexture(c);}
+var CIRCLE_TEX=makeCircleTex(64);
+var HQ_TEX=(function(){var sz=128,c=document.createElement('canvas');c.width=c.height=sz;var ctx=c.getContext('2d'),h=sz/2,R=h*0.72;ctx.beginPath();ctx.moveTo(h,h-R);ctx.lineTo(h+R,h);ctx.lineTo(h,h+R);ctx.lineTo(h-R,h);ctx.closePath();ctx.fillStyle='#ffffff';ctx.fill();return new THREE.CanvasTexture(c);})();
+var HQ_OUTLINE_TEX=(function(){var sz=128,c=document.createElement('canvas');c.width=c.height=sz;var ctx=c.getContext('2d'),h=sz/2,R=h*0.90;ctx.beginPath();ctx.moveTo(h,h-R);ctx.lineTo(h+R,h);ctx.lineTo(h,h+R);ctx.lineTo(h-R,h);ctx.closePath();ctx.strokeStyle='#ffffff';ctx.lineWidth=6;ctx.stroke();return new THREE.CanvasTexture(c);})();
+
+//-- 6-POINT STAR
+var STAR6_BASE_L=2.8,STAR6_W=0.28;
+function make6StarGeo(){var L=STAR6_BASE_L,w=STAR6_W;var verts=new Float32Array([w,w,w,w,w,-w,w,-w,w,w,-w,-w,-w,w,w,-w,w,-w,-w,-w,w,-w,-w,-w,L,0,0,-L,0,0,0,L,0,0,-L,0,0,0,L,0,0,-L]);var idx=[8,1,0,8,3,1,8,2,3,8,0,2,9,4,5,9,5,7,9,7,6,9,6,4,10,0,1,10,4,0,10,5,4,10,1,5,11,3,2,11,2,6,11,6,7,11,7,3,12,2,0,12,0,4,12,4,6,12,6,2,13,1,3,13,5,1,13,7,5,13,3,7];var geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setIndex(idx);geo.computeVertexNormals();return geo;}
+function updateStarTips(geo,tl){var pos=geo.attributes.position;pos.setXYZ(8,tl[0],0,0);pos.setXYZ(9,-tl[1],0,0);pos.setXYZ(10,0,tl[2],0);pos.setXYZ(11,0,-tl[3],0);pos.setXYZ(12,0,0,tl[4]);pos.setXYZ(13,0,0,-tl[5]);pos.needsUpdate=true;geo.computeVertexNormals();}
+
+// Build a flat ring where uv.x goes 0→1 around the circumference (angle-based UVs)
+// This is needed because THREE.RingGeometry maps UVs by position, not angle —
+// so the sweep shader doesn't work correctly with it.
+function makeAngularRingGeo(innerR, outerR, segs) {
+  var pos=[], uvs=[], idx=[];
+  for(var i=0;i<=segs;i++){
+    var u=i/segs, angle=u*Math.PI*2;
+    var c=Math.cos(angle), s=Math.sin(angle);
+    pos.push(c*innerR, s*innerR, 0,  c*outerR, s*outerR, 0);
+    uvs.push(u, 0,  u, 1);
+  }
+  for(var i=0;i<segs;i++){
+    var a=i*2, b=a+1, c=a+2, d=a+3;
+    idx.push(a,b,c, b,d,c);
+  }
+  var geo=new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs,2));
+  geo.setIndex(idx);
+  return geo;
+}
+
+// ─── TEAM RING: flat ring with proper arc sweep, vertical, facing ship approach ───
+function TeamRing3D(scene,hexColor){
+  this.scene=scene; this.activeNodeId=null; this._activeShip=null;
+  this._resolve=null; this._cancelled=true; this._rafId=null;
+  var iR=2.8, oR=3.5, segs=120;
+  // Track (dim full ring)
+  var tGeo=makeAngularRingGeo(iR, oR, segs);
+  var tMat=new THREE.MeshBasicMaterial({color:hexColor,transparent:true,opacity:0.14,depthWrite:false,side:THREE.DoubleSide});
+  this.trackMesh=new THREE.Mesh(tGeo,tMat); this.trackMesh.visible=false; this.trackMesh.renderOrder=10; scene.add(this.trackMesh);
+  // Progress arc — uv.x goes 0→1 around ring, shader sweeps it like a clock
+  var pGeo=makeAngularRingGeo(iR*0.82, oR*1.18, segs);
+  this.progMat=new THREE.ShaderMaterial({
+    uniforms:{uProgress:{value:0.0},uColor:{value:new THREE.Color(hexColor)}},
+    vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+    fragmentShader:'uniform float uProgress;uniform vec3 uColor;varying vec2 vUv;void main(){if(vUv.x>uProgress)discard;gl_FragColor=vec4(uColor,1.0);}',
+    transparent:true,depthWrite:false,side:THREE.DoubleSide
+  });
+  this.progMesh=new THREE.Mesh(pGeo,this.progMat); this.progMesh.visible=false; this.progMesh.renderOrder=11; scene.add(this.progMesh);
+  this._zAxis=new THREE.Vector3(0,0,1); this._q=new THREE.Quaternion(); this._dir=new THREE.Vector3();
+}
+TeamRing3D.prototype.play=function(nodeId,ship,dur){
+  this._stop(); this.activeNodeId=nodeId; this._activeShip=ship;
+  this._cancelled=false; this.trackMesh.visible=true; this.progMesh.visible=true;
+  this.progMat.uniforms.uProgress.value=0;
+  var self=this,t0=null;
+  return new Promise(function(res){
+    self._resolve=res;
+    function step(ts){
+      if(self._cancelled){self._finish(false);return;}
+      if(!t0)t0=ts;
+      var p=Math.min((ts-t0)/dur,1);
+      self.progMat.uniforms.uProgress.value=p;
+      if(p<1){self._rafId=requestAnimationFrame(step);}
+      else{self._hide();self._finish(true);}
+    }
+    self._rafId=requestAnimationFrame(step);
+  });
+};
+TeamRing3D.prototype._hide=function(){this.trackMesh.visible=false;this.progMesh.visible=false;this.activeNodeId=null;this._activeShip=null;};
+TeamRing3D.prototype._finish=function(c){if(this._resolve){this._resolve({completed:c});this._resolve=null;}};
+TeamRing3D.prototype._stop=function(){if(this._rafId){cancelAnimationFrame(this._rafId);this._rafId=null;}this._cancelled=true;this._hide();this._finish(false);};
+TeamRing3D.prototype.cancel=function(){this._stop();};
+// Every frame: position ring at node, orient ring to be VERTICAL facing the ship's approach angle.
+// Key: project dir onto XZ plane (ignore Y) so the ring stands upright.
+// If we used the full 3D dir, the ship sitting above (+Y) the node would make the ring lie flat.
+TeamRing3D.prototype.update=function(nodes){
+  if(this.activeNodeId===null||!this._activeShip)return;
+  var np=nodes[this.activeNodeId].position,sp=this._activeShip.position;
+  this.trackMesh.position.copy(np); this.progMesh.position.copy(np);
+  // XZ projection = horizontal approach direction → ring normal points that way → ring is vertical
+  this._dir.set(sp.x-np.x, 0, sp.z-np.z);
+  if(this._dir.lengthSq()<0.001) this._dir.set(1,0,0); // ship directly above — pick any horizontal dir
+  this._dir.normalize();
+  this._q.setFromUnitVectors(this._zAxis,this._dir);
+  this.trackMesh.quaternion.copy(this._q);
+  this.progMesh.quaternion.copy(this._q);
+};
+
+//-- EDGE MESH
+var EDGE_VERT='attribute float vA;attribute vec3 vC;varying float fA;varying vec3 fC;void main(){fA=vA;fC=vC;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}';
+var EDGE_FRAG='varying float fA;varying vec3 fC;void main(){gl_FragColor=vec4(fC,fA);}';
+function buildEdgeMesh(edges,nodes){
+  var RADIUS=0.038,RADIAL=3,HSEGS=5,VPR=RADIAL+1,FADE=0.25;
+  var allPos=[],allA=[],allC=[],allIdx=[],vOff=0,ranges=[];
+  var yUp=new THREE.Vector3(0,1,0),tmpQ=new THREE.Quaternion(),tmpM=new THREE.Matrix4();
+  for(var e=0;e<edges.length;e++){
+    var p1=nodes[edges[e].node1].position,p2=nodes[edges[e].node2].position;
+    var dir=new THREE.Vector3().subVectors(p2,p1),len=dir.length(),dirN=dir.clone().normalize();
+    var mid=new THREE.Vector3().addVectors(p1,p2).multiplyScalar(0.5);
+    var dot=yUp.dot(dirN);
+    if(dot>0.9999)tmpQ.identity();
+    else if(dot<-0.9999)tmpQ.setFromAxisAngle(new THREE.Vector3(1,0,0),Math.PI);
+    else tmpQ.setFromUnitVectors(yUp,dirN);
+    tmpM.makeRotationFromQuaternion(tmpQ);
+    var eStart=vOff;
+    for(var ring=0;ring<=HSEGS;ring++){
+      var t=ring/HSEGS,localY=(t-0.5)*len,alpha=t<FADE?t/FADE:(t>1-FADE?(1-t)/FADE:1.0);
+      for(var s=0;s<=RADIAL;s++){
+        var theta=(s/RADIAL)*Math.PI*2,lx=Math.cos(theta)*RADIUS,lz=Math.sin(theta)*RADIUS;
+        var m=tmpM.elements;
+        allPos.push(m[0]*lx+m[4]*localY+m[8]*lz+mid.x,m[1]*lx+m[5]*localY+m[9]*lz+mid.y,m[2]*lx+m[6]*localY+m[10]*lz+mid.z);
+        allA.push(alpha);allC.push(1,1,1);vOff++;
+      }
+    }
+    ranges.push({start:eStart,count:vOff-eStart});
+    for(var ring=0;ring<HSEGS;ring++)for(var s=0;s<RADIAL;s++){
+      var a=eStart+ring*VPR+s,b=eStart+(ring+1)*VPR+s,c2=eStart+(ring+1)*VPR+(s+1),d=eStart+ring*VPR+(s+1);
+      allIdx.push(a,b,d,b,c2,d);
+    }
+  }
+  var geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(allPos,3));
+  geo.setAttribute('vA',new THREE.Float32BufferAttribute(allA,1));
+  geo.setAttribute('vC',new THREE.Float32BufferAttribute(allC,3));
+  geo.setIndex(allIdx);
+  var mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,vertexShader:EDGE_VERT,fragmentShader:EDGE_FRAG});
+  var mesh=new THREE.Mesh(geo,mat);mesh.renderOrder=0;
+  return{mesh:mesh,geo:geo,ranges:ranges};
+}
+
+//-- GAME
+var SHIP_SPEED=25.0,REINFORCE_DUR=4000;
+function SpaceStrategyGame(map,opts){
+  this.scene=new THREE.Scene();
+  this.camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,0.1,8000);
+  this.renderer=new THREE.WebGLRenderer({antialias:true});
+  this.gamePhase='placement'; this.currentTeam='cyan';
+  this.teamStars={cyan:0,magenta:0,lime:0};
+  this.map=map; this.clusterPct=Math.round(map.stars.length/map.pos.length*100); this.maxReinf=4; this.claimDuration=1200; this.cascadeMaxDist=5; this.teleportCost=0;
+  this.nodes=[]; this.clusterMeshes={}; this.clusterGeos={}; this.clusterOffsets={};
+  this.spaceships={}; this.edges=[]; this.nodeStates={}; this.nodeReinf={}; this.nodeReinfMeshes={}; this._reinforceGen={};
+  this.edgeMesh=null; this.edgeGeo=null; this.edgeRanges=[];
+  this._cascadeFronts=[]; this._cascadeVisited=null; this._cascadeTeam=null; this._lastTime=null;
+  this.raycaster=new THREE.Raycaster(); this.mouse=new THREE.Vector2();
+  var ext=0; map.pos.forEach(function(p){ext=Math.max(ext,Math.abs(p[0]),Math.abs(p[1]),Math.abs(p[2]));});
+  this.cameraOffset=new THREE.Vector3(0,0.55,1).setLength(Math.max(120,ext*2.2)); this.cameraTarget=new THREE.Vector3();     // c3d: frame the whole map
+  this._wasDragging=false; this._camQuat=new THREE.Quaternion(); this._cameraSnapTo=null;
+  this._aiTimers={}; this._hqsPlaced={}; this.ships={cyan:null,magenta:null,lime:null}; this.opts=opts||{};
+  this.init(); this.createNetwork(map); this.createSpaceships(); this.createTeamRings(); this.setupControls(); this.showMapInfo(); this.setupShips(); this.presetHQs(map); this.animate();
+}
+SpaceStrategyGame.prototype.init=function(){
+  this.renderer.setSize(innerWidth,innerHeight); this.renderer.setClearColor(0x000000);
+  this.renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+  document.getElementById('gameContainer').appendChild(this.renderer.domElement);
+  this.camera.position.set(0,50,100); this.camera.lookAt(0,0,0);
+  this.scene.add(new THREE.AmbientLight(0xffffff,1.0));
+  var sg=new THREE.BufferGeometry(),sv=[];
+  for(var i=0;i<5000;i++)sv.push((Math.random()-.5)*2400,(Math.random()-.5)*2400,(Math.random()-.5)*2400);
+  sg.setAttribute('position',new THREE.Float32BufferAttribute(sv,3));
+  this.scene.add(new THREE.Points(sg,new THREE.PointsMaterial({color:0xffffff,size:.25,transparent:true,opacity:.18})));
+};
+SpaceStrategyGame.prototype.makeCircleNode=function(pos){
+  var geo=new THREE.PlaneGeometry(2.2,2.2);
+  var mat=new THREE.MeshBasicMaterial({map:CIRCLE_TEX,transparent:true,color:0xffffff,depthWrite:false,side:THREE.DoubleSide,opacity:1.0});
+  var mesh=new THREE.Mesh(geo,mat); mesh.position.copy(pos); mesh.renderOrder=2;
+  var outlineGeo=new THREE.RingGeometry(0.82,1.06,48);
+  var outlineMat=new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide,transparent:true,depthWrite:false,opacity:1.0});
+  var outline=new THREE.Mesh(outlineGeo,outlineMat); outline.position.z=0.01; outline.visible=false; mesh.add(outline);
+  mesh.userData.outline=outline; mesh.userData.isHQ=false; return mesh;
+};
+// c3d: the network comes from a cmap3d map (mapgen.js) instead of being random: its nodes, its edges, its stars.
+SpaceStrategyGame.prototype.createNetwork=function(map){
+  var isStar={}; map.stars.forEach(function(i){isStar[i]=true;});
+  for(var i=0;i<map.pos.length;i++){
+    var pos=new THREE.Vector3(map.pos[i][0],map.pos[i][1],map.pos[i][2]);
+    var node=this.makeCircleNode(pos);
+    node.userData.id=i; node.userData.isCluster=!!isStar[i]; node.userData.connectedNodes=[];
+    this.scene.add(node); this.nodes.push(node);
+    this.nodeStates[i]=null; this.nodeReinf[i]=0; this.nodeReinfMeshes[i]=[]; this._reinforceGen[i]=0;
+    if(node.userData.isCluster){var cl=this.makeClusterMesh(pos);this.scene.add(cl.mesh);this.clusterMeshes[i]=cl.mesh;this.clusterGeos[i]=cl.geo;this.clusterOffsets[i]=cl.offsets;}
+    else{this.clusterMeshes[i]=null;this.clusterGeos[i]=null;this.clusterOffsets[i]=null;}
+  }
+  for(var e=0;e<map.edges.length;e++){
+    var n1=map.edges[e][0],n2=map.edges[e][1];
+    this.edges.push({node1:n1,node2:n2}); this.nodes[n1].userData.connectedNodes.push(n2); this.nodes[n2].userData.connectedNodes.push(n1);
+  }
+  var result=buildEdgeMesh(this.edges,this.nodes);
+  this.edgeMesh=result.mesh; this.edgeGeo=result.geo; this.edgeRanges=result.ranges; this.scene.add(this.edgeMesh);
+};
+// c3d: which map this is, who made the model it came from, and a way to open it in the mapmaker.
+SpaceStrategyGame.prototype.showMapInfo=function(){
+  var m=this.map,cr=m.credit;
+  document.getElementById('mapName').textContent=m.name;
+  document.getElementById('mapCredit').textContent=cr&&(cr.by||cr.license)?(cr.by||'')+(cr.by&&cr.license?' · ':'')+cr.license:'';
+  document.getElementById('mapLink').href='mapmaker.html#map='+Cmap3d.encodeMap(m);
+};
+// c3d: a map with three HQs skips the placement phase (all three teams start where the map says);
+// a map with fewer keeps the original: click a node to place your HQ.
+SpaceStrategyGame.prototype.presetHQs=function(map){
+  var note=window.__c3dNote;
+  if(note)document.getElementById('placementSubtext').textContent=note;
+  if(map.hq.filter(function(v){return v!=null;}).length<3)return;
+  var self=this;
+  ['cyan','magenta','lime'].forEach(function(team,i){self.placeHQ(map.hq[i],team);});
+  document.getElementById('placementInstruction').innerHTML='All bases established.<br>Ready to launch.';
+  if(!note)document.getElementById('placementSubtext').style.display='none';
+  document.getElementById('launchBtn').style.display='block';
+};
+SpaceStrategyGame.prototype.makeClusterMesh=function(pos){
+  var geo=make6StarGeo();
+  var mat=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:1.0,depthWrite:false,side:THREE.DoubleSide});
+  var m=new THREE.Mesh(geo,mat); m.position.copy(pos); m.renderOrder=3;
+  var offsets=[]; for(var i=0;i<6;i++)offsets.push(Math.random()*Math.PI*2);
+  return{mesh:m,geo:geo,offsets:offsets};
+};
+// c3d: SHIP CLASSES (ships.js). You choose one before launch; the other teams get a random one unless the address names them.
+// A class changes four numbers only: ship speed, claim/steal time, reinforce time, star yield. fx() is the multiplier
+// (1 for a team with no class yet).
+SpaceStrategyGame.prototype.fx=function(team,lever){return Ships.lever(this.ships[team],lever);};
+SpaceStrategyGame.prototype.setShipClass=function(team,key){
+  if(!Ships.isClass(key))return;
+  this.ships[team]=key;
+  var look=Ships.CLASSES[key].look,ship=this.spaceships[team];
+  if(ship)ship.scale.set(look[0],look[1],look[2]);               // each class has its own silhouette on the board
+  this.refreshShipUI();
+};
+SpaceStrategyGame.prototype.setupShips=function(){
+  var self=this,cards=document.getElementById('shipCards'),named=(this.opts&&this.opts.ships)||[];
+  Ships.ORDER.forEach(function(key){
+    var c=Ships.CLASSES[key],card=document.createElement('div');
+    card.className='shipCard'; card.dataset.ship=key;
+    var n=document.createElement('div'); n.className='shipName'; n.textContent=c.label; card.appendChild(n);
+    var e=document.createElement('div'); e.className='shipEpithet'; e.textContent=c.epithet; card.appendChild(e);
+    Ships.describe(key).forEach(function(f){var d=document.createElement('div');d.className='shipFx'+(f.good?'':' cost');d.textContent=(f.good?'+ ':'− ')+f.text;card.appendChild(d);});
+    card.addEventListener('click',function(){if(self.gamePhase==='placement')self.setShipClass(self.currentTeam,key);});
+    cards.appendChild(card);
+  });
+  ['cyan','magenta','lime'].forEach(function(team,i){
+    if(Ships.isClass(named[i]))self.setShipClass(team,named[i]);
+    else if(team!==self.currentTeam)self.setShipClass(team,Ships.ORDER[Math.floor(Math.random()*Ships.ORDER.length)]);
+  });
+  this.refreshShipUI();
+};
+SpaceStrategyGame.prototype.refreshShipUI=function(){
+  var key=this.ships[this.currentTeam];
+  document.querySelectorAll('.shipCard').forEach(function(c){c.classList.toggle('active',c.dataset.ship===key);});
+  var info=document.getElementById('shipInfo');
+  while(info.firstChild)info.removeChild(info.firstChild);
+  if(key){
+    var n=document.createElement('div');n.className='shipName';n.textContent='Ship — '+Ships.CLASSES[key].label;info.appendChild(n);
+    Ships.describe(key).forEach(function(f){var d=document.createElement('div');d.textContent=(f.good?'+ ':'− ')+f.text;info.appendChild(d);});
+  }
+  var btn=document.getElementById('launchBtn');
+  btn.disabled=!key; btn.innerHTML=key?'LAUNCH GAME &rarr;':'CHOOSE A SHIP';
+};
+SpaceStrategyGame.prototype.createSpaceships=function(){
+  var self=this;
+  ['cyan','magenta','lime'].forEach(function(team){
+    var tc=self.teamHex(team);
+    var geo=new THREE.BufferGeometry();
+    var v=new Float32Array([0,0,3,-1,-.5,-1,1,-.5,-1,0,.8,-1,0,-1,-1]);
+    geo.setAttribute('position',new THREE.BufferAttribute(v,3));
+    geo.setIndex([0,1,2,0,2,3,0,3,1,1,4,2,2,4,3,3,4,1]); geo.computeVertexNormals();
+    var ship=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:0xcccccc}));
+    var dot=new THREE.Mesh(new THREE.SphereGeometry(.22,6,4),new THREE.MeshBasicMaterial({color:tc}));
+    dot.position.set(0,.7,0); ship.add(dot);
+    ship.visible=false;
+    // moveCancelId: cancellation token for mid-flight redirection
+    ship.userData={team:team,currentNode:-1,path:[],moving:false,teleportTarget:null,moveCancelId:0};
+    self.scene.add(ship); self.spaceships[team]=ship;
+  });
+};
+SpaceStrategyGame.prototype.createTeamRings=function(){
+  this._teamRings={cyan:new TeamRing3D(this.scene,0x00ffff),magenta:new TeamRing3D(this.scene,0xff00ff),lime:new TeamRing3D(this.scene,0x00ff00)};
+};
+
+//-- HQ PLACEMENT
+SpaceStrategyGame.prototype.placeHQ=function(nodeId,team){
+  var node=this.nodes[nodeId]; node.userData.isHQ=true;
+  if(node.userData.isCluster){node.userData.isCluster=false;var cm=this.clusterMeshes[nodeId];if(cm){this.scene.remove(cm);this.clusterMeshes[nodeId]=null;this.clusterGeos[nodeId]=null;this.clusterOffsets[nodeId]=null;}}
+  node.material.color.setHex(this.teamHex(team)); node.userData.outline.visible=true;
+  this.nodeStates[nodeId]=team; this.nodeReinf[nodeId]=0; this.updateEdgesForNode(nodeId);
+  var hqSize=4.8;
+  var hqGeo=new THREE.PlaneGeometry(hqSize,hqSize);
+  var hqMat=new THREE.MeshBasicMaterial({map:HQ_TEX,transparent:true,color:this.teamHex(team),depthWrite:false,side:THREE.DoubleSide,opacity:0.9});
+  var hqMesh=new THREE.Mesh(hqGeo,hqMat); hqMesh.position.z=0.02; hqMesh.renderOrder=5; node.add(hqMesh); node.userData.hqMesh=hqMesh;
+  var hqOutGeo=new THREE.PlaneGeometry(hqSize*1.22,hqSize*1.22);
+  var hqOutMat=new THREE.MeshBasicMaterial({map:HQ_OUTLINE_TEX,transparent:true,color:0xffffff,depthWrite:false,side:THREE.DoubleSide,opacity:1.0});
+  var hqOutMesh=new THREE.Mesh(hqOutGeo,hqOutMat); hqOutMesh.position.z=0.01; hqOutMesh.renderOrder=4; node.add(hqOutMesh);
+  var ship=this.spaceships[team]; ship.userData.currentNode=nodeId; ship.position.copy(node.position); ship.position.y+=3; ship.visible=true;
+  this._hqsPlaced[team]=nodeId; this.updateClusterCount();
+};
+SpaceStrategyGame.prototype.autoPlaceAIHQs=function(){
+  var self=this,usedNodes={};
+  if(this._hqsPlaced['cyan']!==undefined)usedNodes[this._hqsPlaced['cyan']]=true;
+  var cyanPos=this._hqsPlaced['cyan']!==undefined?this.nodes[this._hqsPlaced['cyan']].position:new THREE.Vector3(0,0,0);
+  ['magenta','lime'].forEach(function(team,idx){
+    var best=-1,bestScore=-Infinity;
+    for(var i=0;i<self.nodes.length;i++){
+      if(usedNodes[i]||self.nodeStates[i])continue;
+      var d=self.nodes[i].position.distanceTo(cyanPos);
+      var d2=0;
+      if(idx>0&&self._hqsPlaced['magenta']!==undefined)d2=self.nodes[i].position.distanceTo(self.nodes[self._hqsPlaced['magenta']].position);
+      var score=d+d2*0.5+Math.random()*30;
+      if(score>bestScore){bestScore=score;best=i;}
+    }
+    if(best!==-1){usedNodes[best]=true;self.placeHQ(best,team);}
+  });
+};
+SpaceStrategyGame.prototype.startGame=function(){
+  if(!this.ships[this.currentTeam])return;                       // c3d: choose a ship first
+  var self=this;
+  ['cyan','magenta','lime'].forEach(function(t){if(!self.ships[t])self.setShipClass(t,Ships.ORDER[Math.floor(Math.random()*Ships.ORDER.length)]);});
+  this.gamePhase='playing';
+  document.getElementById('placementOverlay').style.display='none';
+  document.body.classList.remove('placement-phase');
+  this.initAI();
+  var ship=this.spaceships[this.currentTeam];
+  if(ship)this.cameraTarget.copy(ship.position);
+  this.cameraOffset.setLength(Math.min(this.cameraOffset.length(),110));     // c3d: from the whole-map view to your ship
+};
+
+//-- HELPERS
+SpaceStrategyGame.prototype.teamHex=function(t){return t==='cyan'?0x00ffff:t==='magenta'?0xff00ff:0x00ff00;};
+SpaceStrategyGame.prototype.showHint=function(msg){var el=document.getElementById('actionHint');el.textContent=msg;el.classList.add('show');clearTimeout(this._hintTimer);var self=this;this._hintTimer=setTimeout(function(){el.classList.remove('show');},2400);};
+SpaceStrategyGame.prototype.updateClusterCount=function(){var self=this;var n=Object.keys(this.nodeStates).filter(function(k){return self.nodeStates[k]===self.currentTeam;}).length;document.getElementById('clusterCount').textContent=n;document.getElementById('collectedCount').textContent=this.teamStars[this.currentTeam]||0;};
+SpaceStrategyGame.prototype.updateEdgesForNode=function(nodeId){
+  var self=this,cAttr=this.edgeGeo.attributes.vC;
+  for(var i=0;i<this.edges.length;i++){
+    var e=this.edges[i];if(e.node1!==nodeId&&e.node2!==nodeId)continue;
+    var s1=self.nodeStates[e.node1],s2=self.nodeStates[e.node2];
+    var cr,cg,cb;
+    if(s1&&s2&&s1===s2){var h=self.teamHex(s1);cr=((h>>16)&0xff)/255;cg=((h>>8)&0xff)/255;cb=(h&0xff)/255;}
+    else{cr=1;cg=1;cb=1;}
+    var rng=self.edgeRanges[i];
+    for(var v=rng.start;v<rng.start+rng.count;v++)cAttr.setXYZ(v,cr,cg,cb);
+  }
+  cAttr.needsUpdate=true;
+};
+SpaceStrategyGame.prototype.finalizeClaim=function(node,team){var id=node.userData.id;node.material.color.setHex(this.teamHex(team));node.userData.outline.visible=true;this.nodeStates[id]=team;this.updateEdgesForNode(id);this.updateClusterCount();};
+SpaceStrategyGame.prototype.collectClusterAtNode=function(nodeId,team){
+  var node=this.nodes[nodeId];if(!node.userData.isCluster)return false;
+  node.userData.isCluster=false;var cm=this.clusterMeshes[nodeId];
+  if(cm){this.scene.remove(cm);this.clusterMeshes[nodeId]=null;this.clusterGeos[nodeId]=null;this.clusterOffsets[nodeId]=null;}
+  if(team){this.teamStars[team]=(this.teamStars[team]||0)+this.fx(team,'stars');if(team===this.currentTeam){document.getElementById('collectedCount').textContent=this.teamStars[team];this.showHint(this.fx(team,'stars')>1?'★ Star collected! (+'+this.fx(team,'stars')+')':'★ Star collected!');}}
+  return true;
+};
+SpaceStrategyGame.prototype.cancelTeamActivity=function(team,nodeId){this._teamRings[team].cancel();if(nodeId!==undefined)this._reinforceGen[nodeId]=(this._reinforceGen[nodeId]||0)+1;};
+
+//-- SHIP ARRIVAL
+SpaceStrategyGame.prototype.onShipArrived=function(ship){
+  var self=this,team=ship.userData.team,id=ship.userData.currentNode;
+  var node=this.nodes[id],state=this.nodeStates[id];
+  this._teamRings[team].cancel(); this.collectClusterAtNode(id,team);
+  if(!state){
+    var gen=++this._reinforceGen[id];
+    var ring=this._teamRings[team];
+    ring.play(id,ship,this.claimDuration*this.fx(team,'claim')).then(function(res){
+      if(!res.completed)return; if(self._reinforceGen[id]!==gen)return;
+      if(ship.userData.currentNode!==id||ship.userData.moving)return;
+      self.finalizeClaim(node,team); self.startReinforceCycle(ship,id,team);
+    });
+  } else if(state===team){
+    if(!node.userData.isHQ)this.startReinforceCycle(ship,id,team);
+  } else {
+    if(!node.userData.isHQ)this.startStealCycle(ship,id,team);
+  }
+};
+SpaceStrategyGame.prototype.startReinforceCycle=function(ship,id,team){
+  var self=this;
+  if(this.nodeReinf[id]>=this.maxReinf)return;
+  if(ship.userData.currentNode!==id||ship.userData.moving)return;
+  if(this.nodeStates[id]!==team)return; if(this.nodes[id].userData.isHQ)return;
+  var gen=++this._reinforceGen[id];
+  this._teamRings[team].play(id,ship,REINFORCE_DUR*this.fx(team,'reinforce')).then(function(res){
+    if(!res.completed)return; if(self._reinforceGen[id]!==gen)return;
+    if(ship.userData.currentNode!==id||ship.userData.moving)return;
+    if(self.nodeStates[id]!==team)return;
+    self.nodeReinf[id]++; self.rebuildDots(id);
+    if(team===self.currentTeam)self.showHint('Reinforced ('+self.nodeReinf[id]+'/'+self.maxReinf+')');
+    self.startReinforceCycle(ship,id,team);
+  });
+};
+SpaceStrategyGame.prototype.startStealCycle=function(ship,id,team){
+  var self=this;
+  if(ship.userData.currentNode!==id||ship.userData.moving)return;
+  if(this.nodeStates[id]===team||this.nodeStates[id]===null)return;
+  if(this.nodes[id].userData.isHQ)return;
+  var gen=++this._reinforceGen[id];
+  this._teamRings[team].play(id,ship,this.claimDuration*this.fx(team,'claim')).then(function(res){
+    if(!res.completed)return; if(self._reinforceGen[id]!==gen)return;
+    if(ship.userData.currentNode!==id||ship.userData.moving)return;
+    if(self.nodeStates[id]===team||self.nodeStates[id]===null)return;
+    if(self.nodeReinf[id]>0){
+      self.nodeReinf[id]--; self.rebuildDots(id);
+      if(team===self.currentTeam)self.showHint('Stealing\u2026 ('+self.nodeReinf[id]+' defense left)');
+      self.startStealCycle(ship,id,team);
+    } else {
+      self.finalizeClaim(self.nodes[id],team);
+      if(team===self.currentTeam)self.showHint('Node captured!');
+      self.startReinforceCycle(ship,id,team);
+    }
+  });
+};
+
+//-- DOTS
+var DOT_PATTERNS=(function(){
+  var R1=0.44,S=0.36,R8=0.50,r8=0.25;
+  function ring(n,r,offset){var pts=[];for(var i=0;i<n;i++){var a=(i/n)*Math.PI*2+(offset||0);pts.push([Math.cos(a)*r,Math.sin(a)*r]);}return pts;}
+  return[[],[[0,0]],[[-0.38,0],[0.38,0]],ring(3,R1,-Math.PI/2),ring(4,S*Math.SQRT2,Math.PI/4),[[0,0]].concat(ring(4,R1,-Math.PI/2)),ring(6,R1,-Math.PI/2),[[0,0]].concat(ring(6,R1,-Math.PI/2)),ring(4,R8,-Math.PI/4).concat(ring(4,r8,Math.PI/4))];
+})();
+SpaceStrategyGame.prototype.rebuildDots=function(nodeId){
+  var node=this.nodes[nodeId];
+  this.nodeReinfMeshes[nodeId].forEach(function(m){node.remove(m);});
+  this.nodeReinfMeshes[nodeId]=[];
+  var count=this.nodeReinf[nodeId];if(!count)return;
+  var pattern=DOT_PATTERNS[Math.min(count,DOT_PATTERNS.length-1)];
+  var dotGeo=new THREE.PlaneGeometry(0.38,0.38);
+  for(var i=0;i<pattern.length;i++){
+    var dotMat=new THREE.MeshBasicMaterial({map:CIRCLE_TEX,transparent:true,color:0xffffff,depthWrite:false,side:THREE.DoubleSide});
+    var m=new THREE.Mesh(dotGeo,dotMat);m.position.set(pattern[i][0],pattern[i][1],0.05);m.renderOrder=4;
+    node.add(m);this.nodeReinfMeshes[nodeId].push(m);
+  }
+};
+
+//-- MOVEMENT
+SpaceStrategyGame.prototype.getEdgeSpeedMult=function(fromId,toId,team){var s1=this.nodeStates[fromId],s2=this.nodeStates[toId];if(s1&&s2&&s1===s2)return s1===team?2.0:0.5;return 1.0;};
+
+SpaceStrategyGame.prototype.moveSpaceshipTo=function(team,targetId){
+  var ship=this.spaceships[team],curId=ship.userData.currentNode;
+  if(curId<0)return;
+  // Cancel ring activity
+  this.cancelTeamActivity(team,curId);
+  // FIX: bump cancel token so any running tick() for the old leg stops immediately
+  ship.userData.moveCancelId=(ship.userData.moveCancelId||0)+1;
+  ship.userData.moving=false;
+  ship.userData.path=[];
+  ship.userData.teleportTarget=null;
+
+  var reachable=this.getReachable(curId);
+  if(reachable[targetId]){
+    var path=this.findPath(curId,targetId);
+    if(path&&path.length>1){ship.userData.path=path.slice(1);ship.userData.moving=true;this.moveAlongPath(ship);}
+  } else {
+    var closestId=this.findClosestReachable(curId,targetId);
+    var path=this.findPath(curId,closestId);
+    ship.userData.teleportTarget=targetId;
+    if(path&&path.length>1){ship.userData.path=path.slice(1);ship.userData.moving=true;this.moveAlongPath(ship);}
+    else this.teleportShip(ship,targetId);
+  }
+};
+
+SpaceStrategyGame.prototype.findPath=function(startId,targetId){var queue=[[startId]],visited={};visited[startId]=true;while(queue.length){var path=queue.shift(),cur=path[path.length-1];if(cur===targetId)return path;var nbs=this.nodes[cur].userData.connectedNodes;for(var i=0;i<nbs.length;i++)if(!visited[nbs[i]]){visited[nbs[i]]=true;queue.push(path.concat([nbs[i]]));}}return null;};
+SpaceStrategyGame.prototype.getReachable=function(startId){var visited={},queue=[startId];visited[startId]=true;while(queue.length){var cur=queue.shift();var nbs=this.nodes[cur].userData.connectedNodes;for(var i=0;i<nbs.length;i++)if(!visited[nbs[i]]){visited[nbs[i]]=true;queue.push(nbs[i]);}}return visited;};
+SpaceStrategyGame.prototype.findClosestReachable=function(startId,targetId){var reachable=this.getReachable(startId),targetPos=this.nodes[targetId].position;var bestId=startId,bestDist=Infinity;for(var k in reachable){var id=+k,d=this.nodes[id].position.distanceTo(targetPos);if(d<bestDist){bestDist=d;bestId=id;}}return bestId;};
+
+SpaceStrategyGame.prototype.moveAlongPath=function(ship){
+  if(!ship.userData.path.length){
+    ship.userData.moving=false;
+    if(ship.userData.teleportTarget!=null){var tgt=ship.userData.teleportTarget;ship.userData.teleportTarget=null;this.teleportShip(ship,tgt);return;}
+    this.onShipArrived(ship);return;
+  }
+  var self=this,nextId=ship.userData.path[0],nextNode=this.nodes[nextId];
+  var target=nextNode.position.clone();target.y+=3;
+  var start=ship.position.clone(),dist=start.distanceTo(target);
+  var speedMult=this.getEdgeSpeedMult(ship.userData.currentNode,nextId,ship.userData.team);
+  var dur=dist/(SHIP_SPEED*speedMult*this.fx(ship.userData.team,'speed'))*1000;     // c3d: ship class
+  var t0=null; ship.lookAt(target);
+  // FIX: capture cancel token — if a new move command fires, token changes and this leg aborts
+  var cancelId=ship.userData.moveCancelId;
+  function tick(ts){
+    if(ship.userData.moveCancelId!==cancelId)return; // redirected — stop silently
+    if(!t0)t0=ts;
+    var p=Math.min((ts-t0)/dur,1);
+    ship.position.lerpVectors(start,target,p);
+    if(p<1){requestAnimationFrame(tick);return;}
+    ship.userData.currentNode=nextId;
+    ship.userData.path.shift();
+    self.collectClusterAtNode(nextId,ship.userData.team);
+    self.moveAlongPath(ship);
+  }
+  requestAnimationFrame(tick);
+};
+
+SpaceStrategyGame.prototype.teleportShip=function(ship,targetId){
+  var self=this,team=ship.userData.team,targetNode=this.nodes[targetId];
+  var cost=this.teleportCost,stars=this.teamStars[team]||0;
+  if(stars<cost){if(team===this.currentTeam)this.showHint('Need '+cost+' \u2605 to teleport');this.onShipArrived(ship);return;}
+  if(cost>0){this.teamStars[team]-=cost;if(team===this.currentTeam)document.getElementById('collectedCount').textContent=this.teamStars[team];}
+  this._teamRings[team].cancel();
+  var cancelId=++ship.userData.moveCancelId;
+  var flashes=0,maxFlashes=10;
+  function flash(){
+    ship.visible=!ship.visible;flashes++;
+    if(flashes<maxFlashes){setTimeout(flash,150);}
+    else{
+      ship.visible=true;
+      ship.userData.currentNode=targetId;ship.userData.path=[];ship.userData.moving=false;ship.userData.teleportTarget=null;
+      ship.position.copy(targetNode.position);ship.position.y+=3;
+      if(team===self.currentTeam){self._cameraSnapTo=targetNode.position.clone();self.showHint('\u26a1 Teleported!');}
+      self.onShipArrived(ship);
+    }
+  }
+  if(team===this.currentTeam)this.showHint('Teleporting\u2026');
+  flash();
+};
+
+//-- CASCADE
+SpaceStrategyGame.prototype.useCascade=function(){this.useCascadeForTeam(this.currentTeam);};
+SpaceStrategyGame.prototype.useCascadeForTeam=function(team){
+  var CASCADE_DEPTH=2,stars=this.teamStars[team]||0;
+  if(stars<2){if(team===this.currentTeam)this.showHint('Need 2 \u2605 for cascade');return;}
+  this.teamStars[team]-=2; if(team===this.currentTeam)document.getElementById('collectedCount').textContent=this.teamStars[team];
+  var visited={};
+  for(var k in this.nodeStates)if(this.nodeStates[k]===team)visited[+k]=0;
+  this._cascadeVisited=visited;this._cascadeTeam=team;
+  var seeded={};
+  for(var k in visited){
+    var nId=+k,nbs=this.nodes[nId].userData.connectedNodes;
+    for(var i=0;i<nbs.length;i++){
+      var nb=nbs[i];
+      if(!(nb in visited)&&!this.nodeStates[nb]){
+        var ek=Math.min(nId,nb)+','+Math.max(nId,nb);
+        if(!seeded[ek]){seeded[ek]=true;this.spawnCascadeFront(nId,nb,team,1,CASCADE_DEPTH);}
+      }
+    }
+  }
+  if(team===this.currentTeam)this.showHint('\u26a1 Cascade!');
+};
+SpaceStrategyGame.prototype.spawnCascadeFront=function(fromId,toId,team,depth,maxDepth){
+  depth=depth||1;maxDepth=maxDepth||2;
+  var p1=this.nodes[fromId].position,p2=this.nodes[toId].position;
+  var dist=p1.distanceTo(p2),travelTime=dist/SHIP_SPEED*1000;
+  var geo=new THREE.BufferGeometry();
+  var r=function(s){return(Math.random()-0.5)*s;},base=0.55;
+  var verts=new Float32Array([0,base+r(.18),r(.12),-base*.6+r(.1),r(.18),-base*.3+r(.1),base*.6+r(.1),r(.18),-base*.3+r(.1),r(.08),-base*.4+r(.1),base*.5+r(.1),r(.08),-base*.35+r(.1),-base*.55+r(.1)]);
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
+  geo.setIndex([0,1,2,0,2,3,0,3,1,0,1,4,0,4,2,1,3,4,2,4,3]);geo.computeVertexNormals();
+  var coreMat=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:1.0,side:THREE.DoubleSide});
+  var core=new THREE.Mesh(geo,coreMat);
+  var haloGeo=new THREE.PlaneGeometry(1.4,1.4);
+  var haloMat=new THREE.MeshBasicMaterial({map:CIRCLE_TEX,color:0xffffff,transparent:true,depthWrite:false,side:THREE.DoubleSide,opacity:0.28});
+  var halo=new THREE.Mesh(haloGeo,haloMat);core.add(halo);core.userData.halo=halo;
+  var group=new THREE.Group();group.add(core);group.position.copy(p1);group.renderOrder=5;
+  core.rotation.set(Math.random()*Math.PI*2,Math.random()*Math.PI*2,Math.random()*Math.PI*2);
+  this.scene.add(group);
+  this._cascadeFronts.push({fromId:fromId,toId:toId,progress:0,travelTime:travelTime,mesh:group,core:core,team:team,depth:depth,maxDepth:maxDepth});
+};
+SpaceStrategyGame.prototype.updateCascade=function(dtMs){
+  if(!this._cascadeFronts.length)return;
+  var self=this,completed=[];
+  for(var i=0;i<this._cascadeFronts.length;i++){
+    var f=this._cascadeFronts[i];
+    f.progress+=dtMs/f.travelTime;var t=Math.min(f.progress,1);
+    var p1=this.nodes[f.fromId].position,p2=this.nodes[f.toId].position;
+    f.mesh.position.lerpVectors(p1,p2,t);
+    if(f.core){f.core.rotation.x+=dtMs*0.003;f.core.rotation.y+=dtMs*0.002;var fadeAlpha=t>0.75?1.0-(t-0.75)/0.25:1.0;f.core.material.opacity=fadeAlpha;var sc=t<0.2?t/0.2:(t>0.8?1.0-(t-0.8)/0.2:1.0);f.mesh.scale.setScalar(0.4+sc*0.8);if(f.core.userData.halo){f.core.userData.halo.quaternion.copy(self._camQuat);f.core.userData.halo.material.opacity=0.20*fadeAlpha;}}
+    if(f.progress>=1){
+      completed.push(i);var toId=f.toId;
+      if(!(toId in this._cascadeVisited)){
+        if(!this.nodeStates[toId]&&!this.nodes[toId].userData.isHQ){
+          this._cascadeVisited[toId]=f.depth;
+          var n=this.nodes[toId];n.material.color.setHex(this.teamHex(f.team));n.userData.outline.visible=true;
+          this.nodeStates[toId]=f.team;this.nodeReinf[toId]=0;this.updateEdgesForNode(toId);this.updateClusterCount();
+          if(f.depth<f.maxDepth){
+            var nbs=this.nodes[toId].userData.connectedNodes;
+            for(var j=0;j<nbs.length;j++){
+              var nb=nbs[j];
+              if(!(nb in this._cascadeVisited)&&!this.nodeStates[nb]&&!this.nodes[nb].userData.isHQ){
+                var ek2='e'+Math.min(toId,nb)+','+Math.max(toId,nb);
+                if(!this._cascadeVisited[ek2]){this._cascadeVisited[ek2]=true;this.spawnCascadeFront(toId,nb,f.team,f.depth+1,f.maxDepth);}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  for(var i=completed.length-1;i>=0;i--){this.scene.remove(this._cascadeFronts[completed[i]].mesh);this._cascadeFronts.splice(completed[i],1);}
+};
+
+//-- CLUSTER PCT
+SpaceStrategyGame.prototype.updateClusterPct=function(){
+  for(var i=0;i<this.nodes.length;i++){
+    if(this.nodeStates[i])continue;
+    var node=this.nodes[i],should=Math.random()<(this.clusterPct/100);
+    if(should&&!node.userData.isCluster){var r=this.makeClusterMesh(node.position);this.scene.add(r.mesh);this.clusterMeshes[i]=r.mesh;this.clusterGeos[i]=r.geo;this.clusterOffsets[i]=r.offsets;node.userData.isCluster=true;}
+    else if(!should&&node.userData.isCluster){if(this.clusterMeshes[i])this.scene.remove(this.clusterMeshes[i]);this.clusterMeshes[i]=null;this.clusterGeos[i]=null;this.clusterOffsets[i]=null;node.userData.isCluster=false;}
+  }
+};
+
+//-- AI
+SpaceStrategyGame.prototype.initAI=function(){var self=this;['magenta','lime'].forEach(function(team,idx){setTimeout(function(){self.scheduleAI(team);},1200+idx*700);});};
+SpaceStrategyGame.prototype.scheduleAI=function(team){var self=this;if(this.gamePhase!=='playing')return;var delay=2200+Math.random()*2400;this._aiTimers[team]=setTimeout(function(){self.runAITick(team);self.scheduleAI(team);},delay);};
+SpaceStrategyGame.prototype.runAITick=function(team){
+  if(this.gamePhase!=='playing')return;var ship=this.spaceships[team];if(!ship)return;if(ship.userData.moving)return;
+  var stars=this.teamStars[team]||0;if(stars>=2&&Math.random()<0.28){this.useCascadeForTeam(team);return;}
+  var curId=ship.userData.currentNode;if(curId<0)return;
+  var curPos=this.nodes[curId].position,best=null,bestScore=-Infinity;
+  for(var i=0;i<this.nodes.length;i++){
+    var state=this.nodeStates[i];if(state===team)continue;
+    var worldDist=curPos.distanceTo(this.nodes[i].position);var score;
+    if(!state&&this.nodes[i].userData.isCluster)score=2000-worldDist*0.8;
+    else if(!state)score=800-worldDist*0.6;
+    else if(this.nodes[i].userData.isHQ)continue;
+    else score=250-worldDist*0.4;
+    var nbs=this.nodes[i].userData.connectedNodes;
+    for(var j=0;j<nbs.length;j++)if(this.nodeStates[nbs[j]]===team){score+=120;break;}
+    if(score>bestScore){bestScore=score;best=i;}
+  }
+  if(best!==null&&best!==curId)this.moveSpaceshipTo(team,best);
+};
+
+//-- CONTROLS
+SpaceStrategyGame.prototype.setupControls=function(){
+  var self=this;
+  document.querySelectorAll('.colorBtn').forEach(function(btn){btn.addEventListener('click',function(){document.querySelector('.colorBtn.active').classList.remove('active');btn.classList.add('active');self.currentTeam=btn.dataset.color;self.updateClusterCount();self.refreshShipUI();});});
+  document.getElementById('clusterSlider').addEventListener('input',function(e){self.clusterPct=+e.target.value;document.getElementById('clusterPct').textContent=e.target.value;self.updateClusterPct();});
+  document.getElementById('reinforceSlider').addEventListener('input',function(e){self.maxReinf=+e.target.value;document.getElementById('reinforceVal').textContent=e.target.value;});
+  document.getElementById('cascadeDistSlider').addEventListener('input',function(e){self.cascadeMaxDist=+e.target.value;document.getElementById('cascadeDistVal').textContent=e.target.value;});
+  document.getElementById('claimSlider').addEventListener('input',function(e){self.claimDuration=+e.target.value;document.getElementById('claimVal').textContent=e.target.value;});
+  document.addEventListener('keydown',function(e){if(e.code==='Space'&&self.gamePhase==='playing'){e.preventDefault();self.useCascade();}});
+  this.renderer.domElement.addEventListener('click',function(e){
+    if(self._wasDragging)return;
+    self.mouse.x=(e.clientX/innerWidth)*2-1;self.mouse.y=-(e.clientY/innerHeight)*2+1;
+    self.raycaster.setFromCamera(self.mouse,self.camera);
+    var hits=self.raycaster.intersectObjects(self.nodes,false);
+    if(!hits.length)return;
+    var hitId=hits[0].object.userData.id;
+    if(self.gamePhase==='placement'){
+      if(self._hqsPlaced['cyan']!==undefined)return;
+      self.placeHQ(hitId,'cyan');
+      setTimeout(function(){
+        self.autoPlaceAIHQs();
+        document.getElementById('placementInstruction').innerHTML='All bases established.<br>Ready to launch.';
+        document.getElementById('placementSubtext').style.display='none';
+        document.getElementById('launchBtn').style.display='block';
+      },300);
+    } else if(self.gamePhase==='playing'){
+      self.moveSpaceshipTo(self.currentTeam,hitId);
+    }
+  });
+  document.getElementById('launchBtn').addEventListener('click',function(){self.startGame();});
+  var isDragging=false,prev={x:0,y:0};
+  this.renderer.domElement.addEventListener('mousedown',function(e){isDragging=true;self._wasDragging=false;prev={x:e.clientX,y:e.clientY};});
+  document.addEventListener('mousemove',function(e){
+    if(!isDragging)return;
+    var dx=e.clientX-prev.x,dy=e.clientY-prev.y;
+    if(Math.abs(dx)+Math.abs(dy)>3)self._wasDragging=true;
+    var sph=new THREE.Spherical().setFromVector3(self.cameraOffset);
+    sph.theta-=dx*.01;sph.phi-=dy*.01;sph.phi=Math.max(0.1,Math.min(Math.PI-.1,sph.phi));
+    self.cameraOffset.setFromSpherical(sph);prev={x:e.clientX,y:e.clientY};
+  });
+  document.addEventListener('mouseup',function(){isDragging=false;});
+  this.renderer.domElement.addEventListener('wheel',function(e){e.preventDefault();self.cameraOffset.multiplyScalar(1+(e.deltaY>0?1:-1)*.1);},{passive:false});
+  window.addEventListener('resize',function(){self.camera.aspect=innerWidth/innerHeight;self.camera.updateProjectionMatrix();self.renderer.setSize(innerWidth,innerHeight);});
+};
+
+//-- ANIMATE
+SpaceStrategyGame.prototype.animate=function(){
+  var self=this; requestAnimationFrame(function(){self.animate();});
+  var now=Date.now(),dtMs=this._lastTime?Math.min(now-this._lastTime,100):16; this._lastTime=now;
+  var ship=this.spaceships[this.currentTeam],shipVisible=ship&&ship.visible;
+  if(this._cameraSnapTo){var distToSnap=this.cameraTarget.distanceTo(this._cameraSnapTo);if(distToSnap<1.5){this._cameraSnapTo=null;}else{this.cameraTarget.lerp(this._cameraSnapTo,0.18);}}
+  else if(shipVisible&&ship.userData.moving){this.cameraTarget.lerp(ship.position,0.08);}
+  this.camera.position.lerp(this.cameraTarget.clone().add(this.cameraOffset),0.12);
+  this.camera.lookAt(this.cameraTarget);
+  var time=now*0.001; this._camQuat.copy(this.camera.quaternion);
+  for(var i=0;i<this.nodes.length;i++){
+    var node=this.nodes[i],claimed=this.nodeStates[i];
+    node.quaternion.copy(this._camQuat);
+    if(claimed)node.scale.setScalar(1.0+.035*Math.sin(time*1.1+i*.3));
+    else node.scale.setScalar(1.0);
+    var cGeo=this.clusterGeos[i];
+    if(cGeo&&this.clusterMeshes[i]){
+      var off=this.clusterOffsets[i],tipLengths=[];
+      for(var t=0;t<6;t++)tipLengths.push(STAR6_BASE_L*(1.0+0.18*Math.sin(time*(1.8+t*0.25)+off[t])));
+      updateStarTips(cGeo,tipLengths);
+    }
+  }
+  // Update ring orientations every frame (vertical flat ring, normal points toward ship)
+  var self2=this;
+  ['cyan','magenta','lime'].forEach(function(team){var ring=self2._teamRings[team];if(ring&&ring.activeNodeId!==null)ring.update(self2.nodes);});
+  this.updateCascade(dtMs);
+  this.renderer.render(this.scene,this.camera);
+};
+
+//-- c3d: BOOT. The map comes from the address (mapgen.js load()):
+//   ?map=<recipe code | link to a map .json | link to a 3D model>     e.g.  ?map=galaxy~8271~450
+//   #map=<a whole map packed by the mapmaker>                         (what the mapmaker's "play" button sends)
+//   &seed= &nodes= &fill=surface|volume   how to make a map from a model        &place=1   place your own HQ
+//   &ships=hermes,athena,demeter   ship class for cyan, magenta, lime (a team left out: random; cyan left out: you choose)
+//   nothing: a random cloud, like the original prototype
+var game;
+window.addEventListener('load',function(){
+  var C=window.Cmap3d,q=new URLSearchParams(location.search),hash=location.hash.indexOf('#map=')===0?location.hash.slice(5):null,place=q.has('place');
+  var spec=q.get('map')||q.get('model'),say=function(t){document.getElementById('placementInstruction').textContent=t;};
+  var random='cloud~'+Math.floor(Math.random()*1e6)+'~450';
+  say('Loading map…');
+  var wanted=hash?Promise.resolve().then(function(){return C.decodeMap(hash);}):C.load(spec||random,{base:location.href,seed:+q.get('seed')||1,nodes:+q.get('nodes')||undefined,fill:q.get('fill')||undefined});
+  wanted.catch(function(err){
+    window.__c3dNote='Could not load that map ('+err.message+'). Playing a random one.';
+    return C.load(random);
+  }).then(function(map){
+    if(place)C.setHQs(map,[]);
+    else if(map.hq.filter(function(v){return v!=null;}).length<3)C.setHQs(map,C.suggestHQ(map,3));
+    document.getElementById('placementInstruction').innerHTML='Click any node to place your <b style="color:cyan">CYAN</b> HQ';
+    game=new SpaceStrategyGame(map,{ships:(q.get('ships')||'').toLowerCase().split(',')});
+  });
+});
+window.addEventListener('hashchange',function(){location.reload();});     // a new packed map pasted into the same tab
+</script>
+</body>
+</html>
