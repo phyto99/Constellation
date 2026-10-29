@@ -16,6 +16,7 @@ Folder is `_hollywood` (underscore) because the server throws on any folder in `
 | `bots.js` | four personas (balanced, blockbuster, bargain, miser) |
 | `solo.html` | the page (no build step) |
 | `assets/posters/` | 67 recovered posters; the 10 missing ones get a generated poster |
+| `assets/directors/ crew/ teams/ genres/` | the recovered portraits and icons (see FACT); `alliance.png` is recovered but not used yet |
 
 ## FACT (read from the original code, screenshots or essays)
 
@@ -29,7 +30,8 @@ Folder is `_hollywood` (underscore) because the server throws on any folder in `
 - Team total = sum of its production log. Log wording: "Mystery Auction: purchased", "Scottish Auction: became silent partner of", "hired director", "controlling partner hired", "Spring: released 'X' with 100% equity", "silent partner of 'X' with 50% equity".
 - Names: 16 directors; cast Vega, Alien, Jedi, Trek, Thebe, Manil, Alpne, Tritn, Cuero, Osaka, Akira, Conro; crew Kyoto, Tokyo, Edin, Tymen, Okoko, Odessa, Bristl. Director genre glyphs were read off the screenshots (a glyph can be misread; Lynch had none).
 - Look: black, Space Mono, pill buttons, team-colour equity bar of 10 segments (5 + 5 when partnered), hexagon = rating, bolt = buzz, blue-to-red meter with a white reliability band, radial box-office ring, profit chips, "SIMULATION COMPLETE" with BEST RATED / MOST REVENUE / LOWEST BUDGET.
-- Team shapes exist because a colour-blind player mixed up lime and gold (essay).
+- Team shapes exist because a colour-blind player mixed up lime and gold (essay). Five of the team icons (cyan, magenta, lime, red, yellow/gold) are the original art, recovered from misc-archives, and they match what the screenshots showed.
+- Recovered art (misc-archives, posted 2025-06-24): portraits of 9 directors (Bellamy, Coogler, Denis, Lynch, Oshii, Otomo, Ridley, Saul, Trinity: circle crop with their signature), 10 crew (satellite views named for cities: Akita, Amman, Belem, Dhaka, Dort, Marfa, Okoko, Rino, Tokyo, Vik), the "alliance" icon (five dots), the space-opera genre icon. Crew are cities, which is why the invented crew names are cities too.
 
 ## INVENTED (the original's server was not recovered)
 
@@ -49,7 +51,7 @@ Folder is `_hollywood` (underscore) because the server throws on any folder in `
 | Roster stats | every fee, rating, price, genre list beyond the glyphs, speech line (except Jean's) | |
 | Bots | four personas and their numbers; they answer trade offers (accept, counter with cash, refuse) and propose swaps during Acquire Talent, each with a line of dialogue in its persona's voice; the news ticker shows every move | the original's rivals were people, so all bot behaviour is a guess |
 | Posters for 10 scripts | generated | the original art |
-| Avatars, glyphs, team shapes, titles font | redrawn. Herbus Bold is a paid font (Eliott Grunewald, Ornamental & Title Type, eliottgrunewald.com); Righteous stands in. A licensed `assets/fonts/Herbus-Bold.otf` is picked up automatically | |
+| Art not yet recovered: portraits for 7 directors (Octavia, Hark, Rouge, Nausicaa, Bobo, Joon, Jean), 5 crew (Kyoto, Edin, Tymen, Odessa, Bristl) and all cast; 7 of the 8 genre icons (and their grey variants); the blue, orange and green team icons | generated avatars and redrawn glyphs stand in. Herbus Bold is a paid font (Eliott Grunewald, Ornamental & Title Type, eliottgrunewald.com); Righteous stands in. A licensed `assets/fonts/Herbus-Bold.otf` is picked up automatically | |
 
 ## Not built
 

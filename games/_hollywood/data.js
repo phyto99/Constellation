@@ -96,8 +96,10 @@
 
   // Crew. FACT: Kyoto, Tokyo, Edin, Tymen, Okoko, Odessa, Bristl were hired in the screenshots. INVENTED: the rest,
   // and every rating and price. `rating` is added to a film's rating (0-60 here; the screen shows it divided by 10).
-  const CREW_NAMES_FACT = ['Kyoto', 'Tokyo', 'Edin', 'Tymen', 'Okoko', 'Odessa', 'Bristl'];
-  const CREW_NAMES_NEW = ['Lagos', 'Quito', 'Oslo', 'Perth', 'Delhi', 'Leeds', 'Accra', 'Hanoi', 'Nuuk', 'Tunis', 'Riga', 'Lima', 'Pune', 'Kobe', 'Nice', 'Cork', 'Bern'];
+  // The crew are named after cities and shown as satellite views of them; the portraits recovered from misc-archives give
+  // eight more real names (Akita, Amman, Belem, Dhaka, Dort, Marfa, Rino, Vik).
+  const CREW_NAMES_FACT = ['Kyoto', 'Tokyo', 'Edin', 'Tymen', 'Okoko', 'Odessa', 'Bristl', 'Akita', 'Amman', 'Belem', 'Dhaka', 'Dort', 'Marfa', 'Rino', 'Vik'];
+  const CREW_NAMES_NEW = ['Lagos', 'Quito', 'Oslo', 'Perth', 'Delhi', 'Leeds', 'Accra', 'Hanoi', 'Nuuk', 'Tunis'];
 
   // Deterministic roster stats: the same name always gets the same numbers.
   function hash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
@@ -123,5 +125,14 @@
   const CREW = makeCrew();
   const DIRECTOR_LIST = DIRECTORS.map(d => Object.assign({ id: 'dir-' + d.name.toLowerCase() }, d));
 
-  return { SCRIPTS, GENRES, PHASES, PHASE_LABEL, SEASONS, TEAMS, DEFAULTS, DIRECTORS: DIRECTOR_LIST, VOICES, BLOCKED_LINE, CAST, CREW };
+  // FACT: art recovered from the original build (the misc-archives channel). Portraits by lower-case name: nine directors
+  // (circle crop with their signature) and ten crew. Seven directors, five crew and all cast portraits are still missing.
+  const PORTRAITS = {};
+  ['bellamy', 'coogler', 'denis', 'lynch', 'oshii', 'otomo', 'ridley', 'saul', 'trinity'].forEach(n => { PORTRAITS[n] = 'assets/directors/' + n + '.png'; });
+  ['akita', 'amman', 'belem', 'dhaka', 'dort', 'marfa', 'okoko', 'rino', 'tokyo', 'vik'].forEach(n => { PORTRAITS[n] = 'assets/crew/' + n + '.png'; });
+  // The original's team icons (white on transparent) for five colours, and the genre icon for space opera; the rest are redrawn.
+  const TEAM_ICONS = { cyan: 'assets/teams/cyan.png', lime: 'assets/teams/lime.png', magenta: 'assets/teams/magenta.png', red: 'assets/teams/red.png', gold: 'assets/teams/gold.png' };
+  const GENRE_ICONS = { 'space opera': 'assets/genres/space_opera.png' };
+
+  return { SCRIPTS, GENRES, PHASES, PHASE_LABEL, SEASONS, TEAMS, DEFAULTS, DIRECTORS: DIRECTOR_LIST, VOICES, BLOCKED_LINE, CAST, CREW, PORTRAITS, TEAM_ICONS, GENRE_ICONS };
 });
