@@ -414,7 +414,7 @@
   }
   function schedule(s, list, kind) {
     const a = s.config.timing[kind], paced = s.config.timing.paced, spacing = list.length ? a.totalMs / list.length : 0;
-    list.forEach((sc, i) => { sc.closed = false; sc.opensAt = paced ? Math.round(i * spacing) : 0; sc.deadline = paced ? sc.opensAt + a.windowMs : null; });
+    list.forEach((sc, i) => { sc.lot = kind; sc.closed = false; sc.opensAt = paced ? Math.round(i * spacing) : 0; sc.deadline = paced ? sc.opensAt + a.windowMs : null; });
   }
   function refill(s, sc) {                                      // a bid sends the timer back to full
     if (!s.config.timing.paced) return;
@@ -482,7 +482,7 @@
       const deck = shuffle(D.SCRIPTS.slice(), rng).slice(0, cfg.mysteryCount + cfg.scottishCount);
       s.scripts = deck.map((d, i) => ({
         id: 'f' + i, slug: d.id, title: d.title, genre: d.genre, summary: d.summary, img: d.img, poster: d.poster,     // ids say nothing about the film
-        pool: i < cfg.mysteryCount ? 'mystery' : 'scottish', unsoldMystery: false, closed: false, opensAt: 0, deadline: null,
+        pool: i < cfg.mysteryCount ? 'mystery' : 'scottish', lot: null, unsoldMystery: false, closed: false, opensAt: 0, deadline: null,
         rating: Math.round(cfg.minScriptRating + rng() * (cfg.maxScriptRating - cfg.minScriptRating)),     // FACT: setInitialRatingAndBuzz
         buzz: Math.round(cfg.minBuzz + rng() * (cfg.maxBuzz - cfg.minBuzz)),
         team: null, partner: null, director: null, cast: null, crew: null,

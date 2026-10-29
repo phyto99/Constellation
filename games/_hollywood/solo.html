@@ -241,6 +241,11 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
 .chat input.svelte-h298a[type=text] { border-bottom:1px solid #888; }
 button, input, select, textarea { font-family:'Space Mono','Courier New',monospace; }
 .chat select.equity { width:46px !important; min-width:0 !important; padding:4px 2px !important; text-align:center; }
+/* the bid box on a card: the original draws it with no border, so it was invisible */
+.script.svelte-1cwgam3 input.svelte-1pd0inp { border:1px solid #9a9a9a; border-radius:3em; padding:5px 14px; width:140px; margin:8px 0 0 25px; text-align:center; background:#000; }
+.script.svelte-1cwgam3 input.svelte-1pd0inp:focus { border-color:#fff; outline:none; box-shadow:0 0 8px rgba(255,255,255,.4); }
+/* a closed movie stays on the table, faded, whether it sold or not */
+.wrapper.svelte-1pd0inp.fade { transition:opacity .6s; }
 </style>
 </head>
 <body>
@@ -579,7 +584,7 @@ button, input, select, textarea { font-family:'Space Mono','Courier New',monospa
       '<div class="hint">' + (closed ? (sc.team != null ? esc(v.teams[sc.team].name) + ' bought it for ' + m$(sc.scottishBid) : 'unsold') : winning ? 'you lead at ' + m$(top.amt) : top ? 'beat ' + m$(top.amt) + ' to take the lead' : '&nbsp;') + '</div></div></div>';
   }
   function scottish(v) {
-    const list = H.auctionScripts(v).filter(x => v.clock >= x.opensAt);        // announced so far
+    const list = v.scripts.filter(x => x.lot === 'scottish' && v.clock >= x.opensAt);     // every movie announced so far, sold ones too: they stay, faded
     return head2(v) + '<div class="center dim">' + (paced() ? 'Movies are announced one at a time. Each bid sends its timer back to full; when it runs out the top bid wins and second place becomes a silent partner.' : 'Open bidding. Top bid owns the script and pays it; second place becomes a silent partner at no cost.') + '</div>' +
       '<div class="scripts svelte-1cwgam3">' + list.map(sc => scriptCard(sc, v)).join('') + '</div>' + bidsLeft(v) + readyBtn(v);
   }
