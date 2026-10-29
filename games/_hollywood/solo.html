@@ -183,7 +183,21 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
 .log .row:last-child { border-bottom:0; } .log .pos { color:#3dca3d; } .log .neg { color:#fff; }
 .award h2 { font-size:1.5em; margin:6px 0 10px; }
 .award .sy { font-size:.74em; text-align:left; margin-top:8px; line-height:1.4; }
-.toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#fff; color:#000; padding:8px 18px; border-radius:2em; font-size:.8em; z-index:30; }
+/* trades */
+.dot { color:#ff4d6d; font-weight:700; }
+.tcols { display:flex; gap:10px; align-items:flex-start; }
+.tcol { flex:1; min-width:0; max-height:250px; overflow-y:auto; }
+.tarrow { align-self:center; font-size:1.6em; color:#aaa; }
+.chat .me button, .chat .them button { font-size:.85em; padding:2px 10px; }
+/* the news: what every studio is doing, and saying */
+#ticker { position:fixed; left:0; right:0; bottom:0; z-index:20; background:#000; border-top:.75px solid grey; display:flex; gap:18px; align-items:center; padding:8px 14px; font-size:.72em; white-space:nowrap; overflow:hidden; }
+#ticker .tk-l { flex:none; border:.75px solid #fff; border-radius:2em; padding:0 9px; }
+#ticker .tk-i { flex:1 1 0; min-width:0; overflow:hidden; text-overflow:ellipsis; opacity:.6; }
+#ticker .tk-i.new { opacity:1; animation:tkin .75s ease; }
+#ticker .tk-i.q { font-style:italic; }
+@keyframes tkin { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+#stage { padding-bottom:70px; }
+.toast { position:fixed; left:50%; bottom:56px; transform:translateX(-50%); background:#fff; color:#000; padding:8px 18px; border-radius:2em; font-size:.8em; z-index:30; }
 @media (max-width: 900px) {
   .grid { grid-template-columns:1fr 1fr; } .shop { flex-direction:column; } .shop .films, .shop .list { width:100%; }
   .asm { flex-direction:column; } .asm .bk, .asm .rl { width:100%; text-align:left; } .head { flex-direction:column; align-items:center; } .spacer { display:none; }
@@ -196,6 +210,7 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
 <div id="app">
   <div class="bar"><div>SOLO / HOLLYWOOD</div><div class="logo" id="logo"></div><div><span class="link" id="again-top">RESTART</span><a href="#" id="timers-top"></a></div></div>
   <div id="stage"></div>
+  <div id="ticker" aria-live="polite"></div>
 </div>
 <script src="scripts-data.js"></script>
 <script src="data.js"></script>
@@ -231,6 +246,10 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
   const BOLT = '<span style="font-size:.95em">&#x26A1;&#xFE0E;</span>';
   const LOGO = '<svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l6 8H6zM12 12l6 8H6z"/></svg>';
   $('#logo').innerHTML = LOGO;
+  // The titles were set in Herbus Bold (a paid font by Eliott Grunewald). If a licensed copy is dropped in assets/fonts/, use it.
+  fetch('assets/fonts/Herbus-Bold.otf').then(r => (r.ok ? r.arrayBuffer() : null)).then(buf => {
+    if (buf) new FontFace('HerbusBold', buf).load().then(f => { document.fonts.add(f); }).catch(() => {});
+  }).catch(() => {});
 
   // avatars for the talent: abstract, deterministic, greyscale
   function hash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
@@ -309,8 +328,8 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
     }
     if (S.phase === 'welcome' || S.phase === 'gameOver') return;
     if (H.isRelease(S.phase)) { go(); return; }           // run the next weekend
-    // bots act a little at a time so auctions feel alive
-    if (S.phase === 'scottish' || S.phase === 'mystery') {
+    // bots act a little at a time so the auctions, the hiring and the trading feel alive: one move per studio per tick
+    if (S.phase === 'scottish' || S.phase === 'mystery' || S.phase === 'shopping' || H.isAssembly(S.phase)) {
       let moved = false;
       S.teams.forEach(t => { if (!t.human) { const a = B.next(S, t.id); if (a) { try { S = H.act(S, t.id, a); if (a.type !== 'ready') moved = true; } catch (e) { /* skip */ } } } });
       if (moved) render();
@@ -366,8 +385,18 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
     else html = seasonRing(v);
     $('#stage').innerHTML = html;
     bind(v);
+    renderTicker(v);
+    ['chat', 'tchat'].forEach(id => { const c = document.getElementById(id); if (c) c.scrollTop = c.scrollHeight; });
     if (keep) { const el = document.querySelector('[data-keep="' + keep.k + '"]'); if (el) { el.value = keep.val; el.focus(); try { el.setSelectionRange(keep.pos, keep.pos); } catch (e) { /* number inputs */ } } }
     if (document.getElementById('ringwrap')) drawRing();
+  }
+
+  function renderTicker(v) {
+    const el = $('#ticker'); if (!el) return;
+    const items = v.phase === 'welcome' ? [] : v.feed.slice(-4);
+    el.style.display = items.length ? 'flex' : 'none';
+    el.innerHTML = '<span class="tk-l">NEWS</span>' + items.map((f, i) =>
+      '<span class="tk-i' + (i === items.length - 1 ? ' new' : '') + (f.quote ? ' q' : '') + '"><b style="color:' + teamOf(f.team).hex + '">' + esc(teamOf(f.team).name.toUpperCase()) + '</b> ' + (f.quote ? '“' + esc(f.text) + '”' : esc(f.text)) + '</span>').join('');
   }
 
   function welcome() {
@@ -441,7 +470,7 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
   function meter(sc, v) {
     const raw = H.ratingOf(v, sc, true), shown = Math.max(0, Math.min(100, raw));
     const dir = H.directorOf(v, sc);
-    const relW = dir ? Math.round((100 - dir.conf) * 0.8) + 8 : 60;
+    const relW = H.reliability(dir);                                 // the white band = the range the random swing is drawn from
     return '<div class="meter"><div class="rel" style="left:' + Math.max(0, Math.min(100 - relW, shown - relW / 2)) + '%;width:' + relW + '%"></div>' +
       '<div class="mk" style="left:' + shown + '%"><svg viewBox="0 0 24 24" fill="#000"><path d="M12 2l8.5 5v10L12 22l-8.5-5V7z"/></svg></div><div class="bz" style="left:' + Math.max(2, Math.min(98, sc.buzz)) + '%">' + BOLT + '</div></div>';
   }
@@ -459,9 +488,18 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
   function shopping(v) {
     const owned = mine(v);
     const tab = ui.tab;
-    const tabs = '<div class="tabs">' + ['directors', 'casts', 'crews'].map(t => '<span class="pill' + (tab === t ? ' on' : '') + '" data-tab="' + t + '">' + t.toUpperCase() + '</span>').join('') + '</div>';
+    const waiting = v.trades.filter(t => t.to === ME && t.status === 'pending').length;
+    const tabs = '<div class="tabs">' + ['directors', 'casts', 'crews', 'trades'].map(t => '<span class="pill' + (tab === t ? ' on' : '') + '" data-tab="' + t + '">' + t.toUpperCase() + (t === 'trades' && waiting ? ' <b class="dot">●' + waiting + '</b>' : '') + '</span>').join('') + '</div>';
     let list = '', detail = '';
-    if (tab === 'directors') {
+    if (tab === 'trades') {
+      const others = v.teams.filter(t => t.id !== ME);
+      if (ui.tradeTeam == null || ui.tradeTeam === ME) ui.tradeTeam = others[0].id;
+      list = others.map(t => {
+        const n = v.trades.filter(x => x.to === ME && x.from === t.id && x.status === 'pending').length;
+        return '<div class="item ' + (ui.tradeTeam === t.id ? 'sel' : '') + '" data-tteam="' + t.id + '"><div class="av" style="background:' + teamOf(t.id).hex + ';display:flex;align-items:center;justify-content:center"><span style="width:18px;height:18px;display:block">' + tglyph(t.id) + '</span></div><div class="nm">' + esc(teamOf(t.id).name.toUpperCase()) + '<div style="font-size:.9em;opacity:.8">' + t.cast.length + ' cast' + (n ? ' · <b class="dot">●' + n + '</b>' : '') + '</div></div></div>';
+      }).join('');
+      detail = tradePanel(v, owned);
+    } else if (tab === 'directors') {
       list = D.DIRECTORS.map(d => '<div class="item ' + (ui.dir === d.id ? 'sel' : '') + '" data-dir="' + d.id + '"><div class="av"><img src="' + avatar(d.name) + '" alt=""></div><div class="nm">' + esc(d.name.toUpperCase()) + '<div class="gl">' + d.genres.map(g => glyph(g)).join('') + '</div></div></div>').join('');
       detail = directorDetail(v, owned);
     } else {
@@ -483,10 +521,10 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
     const sel = ui.offerFilm && owned.find(x => x.id === ui.offerFilm) ? ui.offerFilm : ((free[0] || owned[0]) && (free[0] || owned[0]).id);
     const chat = sel ? (v.negotiations[key + '|' + sel] || []) : [];
     const lastCounter = chat.length && chat[chat.length - 1].type === 'counter' ? chat[chat.length - 1] : null;
-    const rel = Math.round((100 - d.conf) * 0.8) + 8;
+    const rel = H.reliability(d);
     const sc = sel ? v.scripts.find(x => x.id === sel) : null;
     return '<div class="who"><div class="big"><img src="' + avatar(d.name) + '" alt=""></div><div><div class="title-font" style="font-size:1.6em">' + esc(d.name.toUpperCase()) + '</div>' +
-      '<div class="stat">PREFERRED GENRES ' + d.genres.map(g => glyph(g)).join('') + '<br>CONFIDENCE <span class="conf"><i style="left:' + Math.max(0, d.conf - rel / 2) + '%;width:' + rel + '%"></i></span> &nbsp;' + (slot.slotsLeft + ' of ' + v.config.directorSlots + ' films free') + '</div></div></div>' +
+      '<div class="stat">PREFERRED GENRES ' + d.genres.map(g => glyph(g)).join('') + '<br>CONFIDENCE <span class="conf" title="The film\'s rating can swing this far, up or down, at random"><i style="left:' + (100 - rel) / 2 + '%;width:' + rel + '%"></i></span> &nbsp;' + (slot.slotsLeft + ' of ' + v.config.directorSlots + ' films free') + '</div></div></div>' +
       '<div class="chat" id="chat">' + (chat.length ? chat.map(c => '<div class="' + (c.from === 'you' ? 'me' : 'them') + '">' + (c.from === 'you' ? (c.type === 'accept' ? 'Deal: ' : 'Will you direct for ') + m$(c.amt) + (c.equity ? ' and ' + c.equity / 10 + ' share' + (c.equity === 10 ? '' : 's') : '') + (c.type === 'accept' ? '' : '?') : esc(c.text || c.type)) + '</div>').join('') : '<div style="color:#999;text-align:center;margin:auto">NO OFFERS YET</div>') + '</div>' +
       (sel ? '<div class="offer">Will you direct <select data-keep="ofilm" id="ofilm">' + owned.map(f => '<option value="' + f.id + '"' + (f.id === sel ? ' selected' : '') + '>' + esc(f.title) + (f.director ? ' (signed)' : '') + '</option>').join('') + '</select> for $<input id="oamt" data-keep="oamt" type="number" min="1" max="999" placeholder="AMT" value="' + (ui.oamt || '') + '">M and <select id="oeq" data-keep="oeq">' + Array.from({ length: v.config.maxShares + 1 }, (_, i) => '<option value="' + i * 10 + '"' + (String(ui.oeq || 0) === String(i * 10) ? ' selected' : '') + '>' + i + '</option>').join('') + '</select> shares?' +
         '<button class="go2" id="offer" ' + (sc && sc.director ? 'disabled' : '') + '>OFFER</button>' + (lastCounter ? '<button id="acceptc">ACCEPT ' + m$(lastCounter.amt) + '</button>' : '') + '</div>' +
@@ -510,6 +548,37 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
     return '<div class="who"><div class="big"><img src="' + avatar(c.name) + '" alt=""></div><div><div class="title-font" style="font-size:1.6em">' + esc(c.name.toUpperCase()) + '</div>' + (c.fact ? '' : '<div class="stat" style="color:#888">(made up for this rebuild)</div>') + '</div></div>' + info + '<div>' + buy + '</div>' + assign;
   }
 
+  // cast trading: pick who you give and who you get, a sum of cash either way, a message; the other studio answers in the chat
+  function tradePanel(v, owned) {
+    const o = v.teams[ui.tradeTeam], me = v.teams[ME];
+    ui.give = (ui.give || []).filter(id => me.cast.indexOf(id) >= 0);
+    ui.want = (ui.want || []).filter(id => o.cast.indexOf(id) >= 0);
+    const item = (id, kind, sel) => {
+      const c = D.CAST.find(x => x.id === id), onFilm = v.scripts.find(f => f.cast === id);
+      return '<div class="item ' + (sel ? 'sel' : '') + '" data-t' + kind + '="' + id + '"><div class="av"><img src="' + avatar(c.name) + '" alt=""></div><div class="nm">' + esc(c.name.toUpperCase()) +
+        '<div class="gl">' + c.goodGenres.map(g => glyph(g)).join('') + '<span style="opacity:.55;padding:0 2px">−</span>' + c.badGenres.map(g => glyph(g)).join('') + '</div>' + (onFilm ? '<div style="font-size:.8em;opacity:.7">on ' + esc(onFilm.title) + '</div>' : '') + '</div></div>';
+    };
+    const col = (title, team, kind, sel) => '<div class="tcol"><div class="center" style="font-size:.78em;color:#ccc;margin-bottom:6px">' + title + '</div>' +
+      (team.cast.length ? team.cast.map(id => item(id, kind, sel.indexOf(id) >= 0)).join('') : '<div style="font-size:.78em;color:#888;text-align:center">no cast</div>') + '</div>';
+    const cashText = t => { const payer = t.cash > 0 ? t.from : t.to; return t.cash ? ' · ' + (payer === ME ? 'you pay ' : esc(teamOf(payer).name) + ' pays ') + m$(Math.abs(t.cash)) : ''; };
+    const names = ids => esc(H.castNames(ids));
+    const convo = v.trades.filter(t => (t.from === ME && t.to === o.id) || (t.from === o.id && t.to === ME)).map(t => {
+      const mineOffer = t.from === ME;
+      const label = { pending: '', accepted: '✓ DEAL', rejected: '✗ REFUSED', countered: '↺ COUNTERED', withdrawn: 'withdrawn', void: 'no longer possible' }[t.status];
+      const sum = (mineOffer ? 'You give ' + names(t.give) + ', get ' + names(t.want) : esc(o.name) + ' gives ' + names(t.want) + ', wants ' + names(t.give)) + cashText(t);
+      const act = t.status === 'pending' ? (mineOffer ? '<button data-twd="' + t.id + '">WITHDRAW</button>' : '<button class="go2" data-tacc="' + t.id + '" style="background:#fff;color:#000;font-weight:700">ACCEPT</button> <button data-trej="' + t.id + '">REFUSE</button>') : '<span style="opacity:.7">' + label + '</span>';
+      const reply = t.reply ? '<div class="' + (mineOffer ? 'them' : 'me') + '">' + esc(t.reply) + '</div>' : '';
+      return '<div class="' + (mineOffer ? 'me' : 'them') + '" style="max-width:88%"><div>' + sum + '</div>' + (t.text ? '<div style="opacity:.8;margin-top:2px">“' + esc(t.text) + '”</div>' : '') + '<div style="margin-top:5px">' + act + '</div></div>' + reply;
+    }).join('') || '<div style="color:#999;text-align:center;margin:auto">NO OFFERS YET</div>';
+    const dir = ui.cashDir === 'ask' ? 'ask' : 'pay';
+    const can = (ui.give.length || ui.want.length);
+    return '<div class="who"><div class="big" style="background:' + teamOf(o.id).hex + ';display:flex;align-items:center;justify-content:center"><span style="width:44px;height:44px;display:block">' + tglyph(o.id) + '</span></div><div><div class="title-font" style="font-size:1.6em">' + esc(o.name.toUpperCase()) + '</div>' +
+      '<div class="stat">' + o.cast.length + ' cast · ' + H.ownedBy(v, o.id).length + ' films<br>Swap cast, with or without cash. They answer in the chat.</div></div></div>' +
+      '<div class="tcols">' + col('YOU GIVE', me, 'give', ui.give) + '<div class="tarrow">⇄</div>' + col('YOU GET', o, 'want', ui.want) + '</div>' +
+      '<div class="offer">' + (ui.give.length ? names(ui.give) : 'nothing') + ' for ' + (ui.want.length ? names(ui.want) : 'nothing') + ' and <select id="tdir" data-keep="tdir"><option value="pay"' + (dir === 'pay' ? ' selected' : '') + '>I pay</option><option value="ask"' + (dir === 'ask' ? ' selected' : '') + '>they pay</option></select> $<input id="tcash" data-keep="tcash" type="number" min="0" max="999" placeholder="0" value="' + (ui.tcash || '') + '">M' +
+      ' <input id="ttext" data-keep="ttext" type="text" maxlength="100" placeholder="say something" style="width:170px" value="' + esc(ui.ttext || '') + '"><button class="go2" id="toffer" ' + (can ? '' : 'disabled') + '>OFFER</button></div>' +
+      '<div class="chat" id="tchat">' + convo + '</div>';
+  }
   function assembly(v) {
     const season = H.seasonOf(v.phase);
     const waiting = mine(v).filter(x => !x.released), releasing = mine(v).filter(x => x.released && x.season === season);
@@ -621,6 +690,20 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
     on('#restart', () => newGame());
     on('#award', () => { ui.award = (ui.award || 0) + 1; render(); });
     on('[data-tab]', el => { ui.tab = el.dataset.tab; ui.dir = null; render(); });
+    on('[data-tteam]', el => { ui.tradeTeam = +el.dataset.tteam; ui.give = []; ui.want = []; render(); });
+    const flip = (arr, id) => { const i = arr.indexOf(id); if (i >= 0) arr.splice(i, 1); else arr.push(id); };
+    on('[data-tgive]', el => { ui.give = ui.give || []; flip(ui.give, el.dataset.tgive); render(); });
+    on('[data-twant]', el => { ui.want = ui.want || []; flip(ui.want, el.dataset.twant); render(); });
+    on('#toffer', () => {
+      const amt = parseInt($('#tcash').value, 10) || 0, sign = $('#tdir').value === 'ask' ? -1 : 1;
+      if (act({ type: 'tradeOffer', to: ui.tradeTeam, give: ui.give || [], want: ui.want || [], cash: sign * amt, text: $('#ttext').value })) { ui.give = []; ui.want = []; ui.ttext = ''; ui.tcash = ''; render(); }
+    });
+    on('[data-tacc]', el => { act({ type: 'tradeAccept', id: +el.dataset.tacc }); });
+    on('[data-trej]', el => { act({ type: 'tradeReject', id: +el.dataset.trej }); });
+    on('[data-twd]', el => { act({ type: 'tradeWithdraw', id: +el.dataset.twd }); });
+    const tc = $('#tcash'); if (tc) tc.oninput = () => { ui.tcash = tc.value; };
+    const tt = $('#ttext'); if (tt) tt.oninput = () => { ui.ttext = tt.value; };
+    const td = $('#tdir'); if (td) td.onchange = () => { ui.cashDir = td.value; };
     on('[data-dir]', el => { ui.dir = el.dataset.dir; render(); const c = $('#chat'); if (c) c.scrollTop = c.scrollHeight; });
     on('[data-film]', el => { ui.film = el.dataset.film; ui.pick = null; if (v.phase === 'shopping') ui.offerFilm = el.dataset.film; render(); });
     on('[data-assign]', (el, e) => { e.stopPropagation(); ui.film = el.dataset.sid; ui.pick = ui.pick === el.dataset.assign ? null : el.dataset.assign; render(); });
@@ -644,7 +727,7 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
   $('#again-top').onclick = () => { if (!S || S.phase === 'welcome' || confirm('Abandon this game?')) newGame(); };
   $('#timers-top').onclick = e => { e.preventDefault(); cfgUI.timers = !cfgUI.timers; if (!cfgUI.timers) timer = null; $('#timers-top').textContent = 'TIMERS ' + (cfgUI.timers ? 'ON' : 'OFF'); };
   $('#timers-top').textContent = 'TIMERS ON';
-  window.__hollywood = { get S() { return S; }, go, act, newGame, B, H, D };
+  window.__hollywood = { get S() { return S; }, go, act, newGame, B, H, D, mutate(fn) { S = fn(S); render(); } };   // the tests drive the page through this
   newGame();
 })();
 </script>

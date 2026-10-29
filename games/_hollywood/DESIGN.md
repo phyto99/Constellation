@@ -35,22 +35,22 @@ Folder is `_hollywood` (underscore) because the server throws on any folder in `
 
 | what | the rebuild's guess | the thing to correct if you remember |
 |---|---|---|
-| Weekly box office | each weekend the season pool / weeks is shared by appeal = 0.6 x quality + 0.4 x buzz (squared-ish), same-genre films split a crowded genre | did each film earn independently? was the pool a cap or a target? |
+| Weekly box office | each weekend the season pool / weeks is shared by appeal = 0.6 x quality + 0.4 x buzz (squared-ish), same-genre films split a crowded genre | CONFIRMED by you: the season's pool is split between the films |
 | Quality | raw rating mapped -50..200 to 0..1 (the shown 0..100 saturates) | does the original rank by the raw number? (poster showed 21.5) |
 | Buzz | starts random 0..100, +10 per marketing level, drifts 25% a week toward quality, +/-5 noise | what do buzz and rating "direction" do? |
 | Knockouts | after a weekend, a film with under 35% of a fair share leaves theatres | the three knockout kinds (genre, buzz, rating) |
 | Bids | 12 per team, one pool across both auctions | exact counts; does the mystery bid cost one? |
 | Deal | 4 mystery + 5 x teams open scripts; unsold mystery scripts join the open auction | how many scripts, how many films per team |
-| Directors | fee ask x 1.5 outside their genre x (0.7..1.3 by confidence); accept at value >= ask, "close" at 85%, counter at 60%, flat refusal blocks after 2; each director takes 2 films; 0..5 shares | what "confidence" meant (here: the swing in a film's final rating, shown as the white band) |
-| Cast and crew | bought into your roster at a price, then assigned; no trading between teams yet; crew 5..45 rating, cast price 3..22 | the real prices, and the trading rules |
+| Directors | fee ask x 1.5 outside their genre x (0.7..1.3 by confidence); accept at value >= ask, "close" at 85%, counter at 60%, flat refusal blocks after 2; each director takes 2 films; 0..5 shares | CONFIRMED by you: confidence is the width of the white band on the meter, the range of a random good-or-bad swing on the film; the band widths here (6 to 76 points) are invented |
+| Cast and crew | bought into your roster at a price, then assigned; cast can be swapped between studios with cash either way (FACT: what you offer must be yours and what you ask for theirs, 2 cast per film you own, log wording "traded A to team gold for B"; INVENTED: cash, the 4-offers limit, cast on a released film stays); crew 5..45 rating, cast price 3..22 | the real prices; did crew trade too? |
 | Money split | purchases the owner's alone; director fee and marketing split 50/50 with a partner; cast/crew the buyer's; revenue after the director's cut split 50/50 | read from the log lines; the original also has a `scriptProfitAndLoss` that splits the whole budget |
-| Director cut | subtracted once. The original's code subtracts equity twice for the owner (looks like a bug) | was that intended? |
+| Director cut | subtracted once. The original's code subtracts equity twice for the owner (looks like a bug) | explained to you, undecided. A $100M film, 20% to the director, $50M budget: after the cut it made $30M, but the owner is then charged the $20M again and keeps $10M. If that was a mechanic, shares cost double (the essay says shares are "rarely worth it"); if not, a display slip. One line flips it |
 | Timers | mystery 45s, bidding 80s, talent 120s, assembly 70s, preview 6s, 3.6s a weekend; a "timers off" switch | the real durations |
 | Roster stats | every fee, rating, price, genre list beyond the glyphs, speech line (except Jean's) | |
-| Bots | all four personas and their numbers | |
+| Bots | four personas and their numbers; they answer trade offers (accept, counter with cash, refuse) and propose swaps during Acquire Talent, each with a line of dialogue in its persona's voice; the news ticker shows every move | the original's rivals were people, so all bot behaviour is a guess |
 | Posters for 10 scripts | generated | the original art |
-| Avatars, glyphs, team shapes, titles font | redrawn (Righteous stands in for Herbus Bold) | the font file |
+| Avatars, glyphs, team shapes, titles font | redrawn. Herbus Bold is a paid font (Eliott Grunewald, Ornamental & Title Type, eliottgrunewald.com); Righteous stands in. A licensed `assets/fonts/Herbus-Bold.otf` is picked up automatically | |
 
 ## Not built
 
-- Multiplayer rooms (solo first, by request); trading cast between teams; the festival release and "wrapped" flags; the alpha-application / essay scoring; sound.
+- Multiplayer rooms (solo first, by request); trading crew; the festival release and "wrapped" flags; the alpha-application / essay scoring; sound.

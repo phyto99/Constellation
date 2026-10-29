@@ -56,6 +56,8 @@
       directors: D.DIRECTORS.map(d => ({ id: d.id, slotsLeft: cfg.directorSlots })),
       castTeam: {}, crewTeam: {},                              // talent id -> team index that bought them
       negotiations: {}, rejects: {}, blocked: {},
+      trades: [], tradeSeq: 0,                                 // cast trades between teams (FACT: CastOffer)
+      feed: [],                                                // the public news ticker
       season: null, weekend: 0, log: [], results: null,
     };
     makeRng(s)();                                              // spend one draw so seed 0 and 1 differ in play
@@ -113,11 +115,21 @@
       const mine = (s.mystery.bids[team] || {});
       v.mystery.bids = {}; v.mystery.bids[team] = mine;
     }
+    v.trades = v.trades.filter(t => t.from === team || t.to === team);                // offers are between two studios
     v.rng = 0;
     return v;
   }
 
   function log(s, team, text, amt) { s.log.push({ team, text, amt: amt == null ? null : Math.round(amt * 10) / 10, phase: s.phase }); }
+  // What everyone sees scroll past: purchases, signings, trades, headlines. Kept short.
+  function news(s, team, text, quote) {
+    s.feed.push({ team, text, quote: !!quote, phase: s.phase });
+    if (s.feed.length > 80) s.feed.shift();
+  }
+  // The white band on a film's meter: how far the random swing can push its rating, either way (the director's CONFIDENCE).
+  // Width in rating points on the 0..100 bar; a film with no director has the widest band.
+  const reliability = dir => (dir ? Math.round(6 + (100 - dir.conf) * 0.7) : 70);                // INVENTED numbers, FACT meaning
+  const castNames = ids => (ids.length ? ids.map(id => byId(D.CAST, id).name.toUpperCase()).join(' + ') : 'nothing');
   function sameTeam(s, t) { if (!Number.isInteger(t) || t < 0 || t >= s.teams.length) throw new Error('no such team'); return s.teams[t]; }
   function bidAmount(s, amt) {
     if (!Number.isInteger(amt) || amt < 1 || amt > s.config.maxBid) throw new Error('a bid is a whole number from 1 to ' + s.config.maxBid);   // FACT: isValidAmount
@@ -251,8 +263,98 @@
       sc.released = true;
       sc.season = seasonOf(s.phase);
       if (marketingCost(s, sc)) logShared(s, sc, D.PHASE_LABEL[s.phase] + ": marketing '" + sc.title + "'", marketingCost(s, sc));
+      news(s, team.id, "releases '" + sc.title + "' this " + capital(sc.season) + (marketingCost(s, sc) ? ' with ' + money(marketingCost(s, sc)) + ' of marketing' : ''));
+    },
+
+    // ── cast trading. FACT (CastOffer): request / offer / accept / reject; what you offer must be yours and what you ask for
+    // must be theirs. Cash may go either way (positive: you pay). The wording of the log lines is FACT, the rest INVENTED.
+    tradeOffer(s, team, a) {
+      if (s.phase !== 'shopping' && !isAssembly(s.phase)) throw new Error('trades happen before a season');
+      const to = sameTeam(s, a.to);
+      if (to.id === team.id) throw new Error('you cannot trade with yourself');
+      const give = (a.give || []).slice(), want = (a.want || []).slice();
+      const cash = a.cash == null ? 0 : a.cash;
+      if (!Number.isInteger(cash) || Math.abs(cash) > s.config.maxBid) throw new Error('cash is a whole number up to ' + s.config.maxBid);
+      if (!give.length && !want.length) throw new Error('offer some cast');
+      if (new Set(give).size !== give.length || new Set(want).size !== want.length) throw new Error('list each cast member once');
+      give.forEach(id => { if (team.cast.indexOf(id) < 0) throw new Error('you do not have ' + (byId(D.CAST, id) || { name: id }).name); });
+      want.forEach(id => { if (to.cast.indexOf(id) < 0) throw new Error(to.name + ' does not have ' + (byId(D.CAST, id) || { name: id }).name); });
+      checkTradeCaps(s, team, to, give, want);
+      if (s.trades.filter(t => t.from === team.id && t.status === 'pending').length >= 4) throw new Error('you already have four offers waiting');
+      const counterOf = a.counterOf == null ? null : a.counterOf;
+      if (counterOf != null) {
+        const orig = s.trades.find(t => t.id === counterOf);
+        if (!orig || orig.to !== team.id || orig.status !== 'pending') throw new Error('there is nothing to counter');
+        orig.status = 'countered';
+      }
+      const text = String(a.text || '').slice(0, 120);
+      s.trades.push({ id: ++s.tradeSeq, from: team.id, to: to.id, give, want, cash, text, reply: null, status: 'pending', counterOf, phase: s.phase });
+      news(s, team.id, (counterOf != null ? 'counters ' : 'offers ') + to.name + ': ' + castNames(give) + ' for ' + castNames(want) + (cash ? ', ' + (cash > 0 ? 'pays ' : 'asks ') + money(Math.abs(cash)) : ''));
+      if (text) news(s, team.id, text, true);
+    },
+
+    tradeAccept(s, team, a) {
+      const t = openTrade(s, a.id);
+      if (t.to !== team.id) throw new Error('that offer is not to you');
+      if (s.phase !== 'shopping' && !isAssembly(s.phase)) throw new Error('trades happen before a season');
+      const from = s.teams[t.from];
+      t.give.forEach(id => { if (from.cast.indexOf(id) < 0) throw new Error(from.name + ' no longer has ' + byId(D.CAST, id).name); });
+      t.want.forEach(id => { if (team.cast.indexOf(id) < 0) throw new Error('you no longer have ' + byId(D.CAST, id).name); });
+      checkTradeCaps(s, from, team, t.give, t.want);
+      const moved = t.give.concat(t.want);
+      t.give.forEach(id => moveCast(s, id, from, team));
+      t.want.forEach(id => moveCast(s, id, team, from));
+      log(s, from.id, 'traded ' + castNames(t.give) + ' to team ' + team.colorId + ' for ' + castNames(t.want), -t.cash);       // FACT wording
+      log(s, team.id, 'traded ' + castNames(t.want) + ' to team ' + from.colorId + ' for ' + castNames(t.give), t.cash);
+      t.status = 'accepted'; t.reply = String(a.text || '').slice(0, 120) || null;
+      s.trades.forEach(u => { if (u.status === 'pending' && u.give.concat(u.want).some(id => moved.indexOf(id) >= 0)) u.status = 'void'; });
+      news(s, team.id, 'agrees a trade with ' + from.name + ': ' + castNames(t.give) + ' for ' + castNames(t.want));
+      if (t.reply) news(s, team.id, t.reply, true);
+    },
+
+    tradeReject(s, team, a) {
+      const t = openTrade(s, a.id);
+      if (t.to !== team.id) throw new Error('that offer is not to you');
+      t.status = 'rejected'; t.reply = String(a.text || '').slice(0, 120) || null;
+      news(s, team.id, 'turns down ' + s.teams[t.from].name);
+      if (t.reply) news(s, team.id, t.reply, true);
+    },
+
+    tradeWithdraw(s, team, a) {
+      const t = openTrade(s, a.id);
+      if (t.from !== team.id) throw new Error('that offer is not yours');
+      t.status = 'withdrawn';
+    },
+
+    // A line for the ticker (the studios talk). Any time, any team.
+    say(s, team, a) {
+      const text = String(a.text || '').trim().slice(0, 100);
+      if (!text) throw new Error('say something');
+      news(s, team.id, text, true);
     },
   };
+
+  function openTrade(s, id) {
+    const t = s.trades.find(x => x.id === id);
+    if (!t) throw new Error('no such offer');
+    if (t.status !== 'pending') throw new Error('that offer is closed');
+    return t;
+  }
+  // After a trade neither team may hold more than 2 cast per film it owns (FACT), and cast on a released film stay put.
+  function checkTradeCaps(s, from, to, give, want) {
+    give.concat(want).forEach(id => {
+      if (s.scripts.some(sc => sc.released && sc.cast === id)) throw new Error(byId(D.CAST, id).name + ' is on a film that is already released');
+    });
+    const cap = t => s.config.maxCastPerScript * ownedBy(s, t.id).length;
+    if (from.cast.length - give.length + want.length > cap(from)) throw new Error(from.name + ' would hold more than ' + s.config.maxCastPerScript + ' cast per film');
+    if (to.cast.length + give.length - want.length > cap(to)) throw new Error(to.name + ' would hold more than ' + s.config.maxCastPerScript + ' cast per film');
+  }
+  function moveCast(s, id, from, to) {
+    from.cast.splice(from.cast.indexOf(id), 1);
+    to.cast.push(id);
+    s.castTeam[id] = to.id;
+    s.scripts.forEach(sc => { if (sc.team === from.id && sc.cast === id) sc.cast = null; });            // they leave the film they were on
+  }
 
   function directorAsk(dir, sc) {
     const match = dir.genres.indexOf(sc.genre) >= 0;
@@ -263,6 +365,7 @@
     sc.director = { id: dir.id, fee: amt, equity };
     s.directors.find(d => d.id === dir.id).slotsLeft--;
     logShared(s, sc, "hired director '" + dir.name + "'", amt);
+    news(s, team.id, 'signs director ' + dir.name + " for '" + sc.title + "'");
   }
   function hireTalent(s, team, id, role) {
     if (s.phase !== 'shopping' && !isAssembly(s.phase)) throw new Error('talent is hired before a season');
@@ -277,6 +380,7 @@
     owners[id] = team.id;
     team[role].push(id);
     log(s, team.id, 'hired ' + role + " '" + item.name + "'", -item.price);
+    news(s, team.id, 'hires ' + role + ' ' + item.name);
   }
   const topBid = (s, scriptId) => s.scottish.bids.filter(b => b.scriptId === scriptId).sort((a, b) => b.amt - a.amt || a.n - b.n)[0];
   // FACT (Bid.getWinningBid / getSecondPlaceBid): the best bid of each team, in order; second place is the next team.
@@ -324,6 +428,7 @@
         const win = tied[Math.floor(rng() * tied.length)];
         sc.team = win.team; sc.mysteryBid = win.amt;
         log(s, win.team, "Mystery Auction: purchased '" + sc.title + "'", -win.amt);
+        news(s, win.team, "wins the mystery script '" + sc.title + "' for " + money(win.amt));
         s.events.push({ type: 'mysteryWon', scriptId: sc.id, team: win.team, amt: win.amt });
       });
       s.scripts.forEach(sc => { sc.hiddenRating = false; });                                  // results show every rating
@@ -339,9 +444,11 @@
         if (!ranked.length) return;
         sc.team = ranked[0].team; sc.scottishBid = ranked[0].amt;
         log(s, sc.team, "Scottish Auction: purchased '" + sc.title + "'", -sc.scottishBid);
+        news(s, sc.team, "buys '" + sc.title + "' for " + money(sc.scottishBid));
         if (ranked[1]) {
           sc.partner = ranked[1].team;
           log(s, sc.partner, "Scottish Auction: became silent partner of '" + sc.title + "'", 0);
+          news(s, sc.partner, "is the silent partner of '" + sc.title + "'");
         }
         s.events.push({ type: 'scottishWon', scriptId: sc.id, team: sc.team, partner: sc.partner, amt: sc.scottishBid });
       });
@@ -361,12 +468,11 @@
     holiday(s, rng) { weekend(s, rng, 'holiday', null); },
   };
 
-  // The film is wrapped: its final rating is fixed now. INVENTED: a less reliable director swings the result.
+  // The film is wrapped: its final rating is fixed now. The director's confidence is the width of the band the swing is drawn from.
   function lockSeason(s, rng, season) {
     s.season = season;
     s.scripts.filter(sc => sc.released && sc.season === season).forEach(sc => {
-      const dir = directorOf(s, sc);
-      sc.swing = dir ? Math.round((rng() - 0.5) * 2 * (100 - dir.conf) * 0.4 * 10) / 10 : 0;
+      sc.swing = Math.round((rng() - 0.5) * reliability(directorOf(s, sc)) * 10) / 10;               // uniform inside the white band
       sc.finalRating = Math.round(ratingOf(s, sc, true) * 10) / 10;
       sc.buzz = clamp(sc.buzz + sc.marketing * 10, 0, 100);                                       // INVENTED: +10 buzz per marketing level
     });
@@ -397,6 +503,8 @@
         sc.weekly.push({ week: s.weekend, earned: earned[i], buzz: Math.round(sc.buzz * 10) / 10, share: weights[i] / total });
         s.events.push({ type: 'earned', scriptId: sc.id, earned: earned[i], week: s.weekend, share: weights[i] / total });
       });
+      const top = live.reduce((b, sc, i) => (earned[i] > b.e ? { sc, e: earned[i] } : b), { sc: live[0], e: earned[0] });
+      news(s, top.sc.team, "'" + top.sc.title + "' leads weekend " + (s.weekend + 1) + ' with ' + money(top.e));
       live.forEach(sc => {                                                                         // word of mouth, then noise
         sc.buzz = clamp(sc.buzz + (quality(s, sc) * 100 - sc.buzz) * 0.25 + (rng() - 0.5) * 10, 0, 100);
       });
@@ -408,6 +516,7 @@
             o.sc.out = true;
             o.sc.knockout = buzzOf(o.sc) < ratingOf(s, o.sc) ? 'buzz' : 'rating';
             s.events.push({ type: 'knockout', scriptId: o.sc.id, reason: o.sc.knockout });
+            news(s, o.sc.team, "'" + o.sc.title + "' is pulled from theatres");
           }
         });
       }
@@ -447,6 +556,18 @@
       if (!Number.isInteger(t.bids) || t.bids < 0) bad.push(t.name + ' has ' + t.bids + ' bids');
       if (t.cast.length > s.config.maxCastPerScript * Math.max(ownedBy(s, t.id).length, t.cast.length ? 1 : 0) && ownedBy(s, t.id).length) bad.push(t.name + ' holds too much cast');
     });
+    // every hired cast and crew member sits on exactly the roster of the team castTeam / crewTeam names
+    s.teams.forEach(t => {
+      t.cast.forEach(id => { if (s.castTeam[id] !== t.id) bad.push(id + ' is on ' + t.name + "'s roster but castTeam says " + s.castTeam[id]); });
+      t.crew.forEach(id => { if (s.crewTeam[id] !== t.id) bad.push(id + ' is on ' + t.name + "'s roster but crewTeam says " + s.crewTeam[id]); });
+    });
+    Object.keys(s.castTeam).forEach(id => { if (s.teams[s.castTeam[id]].cast.indexOf(id) < 0) bad.push(id + ' is owned by a team that does not list them'); });
+    s.trades.forEach(t => {
+      if (['pending', 'accepted', 'rejected', 'withdrawn', 'countered', 'void'].indexOf(t.status) < 0) bad.push('trade ' + t.id + ' has status ' + t.status);
+      if (t.from === t.to || !s.teams[t.from] || !s.teams[t.to]) bad.push('trade ' + t.id + ' is between ' + t.from + ' and ' + t.to);
+      if (!Number.isInteger(t.cash) || Math.abs(t.cash) > s.config.maxBid) bad.push('trade ' + t.id + ' has cash ' + t.cash);
+    });
+    s.scripts.forEach(sc => { if (sc.cast && s.teams[sc.team] && s.castTeam[sc.cast] !== sc.team) bad.push(sc.title + ' has cast that its team does not hold'); });
     const seenCast = {}, seenCrew = {};
     s.scripts.forEach(sc => {
       if (sc.team != null && sc.partner === sc.team) bad.push(sc.title + ' is its own silent partner');
@@ -485,5 +606,5 @@
   }
 
   return { init, act, advance, view, allReady, ratingOf, budgetOf, filmProfit, directorCut, teamProfit, standings, invariants,
-    quality, topBid, rankedBids, directorAsk, equityText, money, scriptById, ownedBy, castOf, crewOf, directorOf, marketingCost, buzzOf, isAssembly, isPreview, isRelease, seasonOf };
+    quality, reliability, castNames, topBid, rankedBids, directorAsk, equityText, money, scriptById, ownedBy, castOf, crewOf, directorOf, marketingCost, buzzOf, isAssembly, isPreview, isRelease, seasonOf };
 });

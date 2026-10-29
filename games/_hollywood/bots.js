@@ -35,11 +35,98 @@
     switch (s.phase) {
       case 'mystery': return mystery(s, team, p);
       case 'scottish': return scottish(s, team, p);
-      case 'shopping': return shopping(s, team, p);
+      case 'shopping': return tradeReply(s, team, p) || shopping(s, team, p);
       default:
-        if (H.isAssembly(s.phase)) return assembly(s, team, p);
+        if (H.isAssembly(s.phase)) return tradeReply(s, team, p) || assembly(s, team, p);
         return null;
     }
+  }
+
+  // ── cast trading ───────────────────────────────────────────────────────────
+  // How a studio talks. All INVENTED; the original's trade offers carried free text, so the bots write some.
+  const SAY = {
+    balanced:    { offer: ['Swap? I think we both win.', 'This helps us both.'], yes: ['Deal.', 'Pleasure doing business.'], no: ['Not for me.', 'Pass, thanks.'], counter: ['Close. Make it worth my while:'] },
+    blockbuster: { offer: ['I want {want}. Name your price.', 'Big names for big films. Trade?'], yes: ['Done. Next.', 'Easy.'], no: ['Insulting.', 'Not a chance.'], counter: ['Add some cash and we talk:'] },
+    bargain:     { offer: ['A fair swap, friend?', 'Swap, no fuss?'], yes: ['Fine, a bargain.', 'Deal, deal.'], no: ['Too rich for me.', 'I can do better elsewhere.'], counter: ['Meet me halfway:'] },
+    miser:       { offer: ['Swap.', 'Even trade.'], yes: ['Ok.', 'Fine.'], no: ['No.', 'Nope.'], counter: ['More:'] },
+  };
+  const line = (s, t, kind, salt) => { const list = SAY[persona(t).id][kind]; return list[Math.floor(jitter(s, t, 40 + salt) * list.length)]; };
+  const castById = id => D.CAST.find(c => c.id === id);
+  const termFor = (c, genre) => (c.goodGenres.indexOf(genre) >= 0 ? 25 : c.badGenres.indexOf(genre) >= 0 ? -25 : 0);
+  const MARGIN = { balanced: 0.5, blockbuster: 0.8, bargain: 0.3, miser: 1.0 };
+
+  // The best use of a roster: films in order of script rating each take the best cast left, else the studio (-50). $M at 0.35 a point.
+  function assignment(s, t, ids) {
+    const films = H.ownedBy(s, t).filter(f => !f.released).sort((a, b) => b.rating - a.rating || (a.id < b.id ? -1 : 1));
+    const free = ids.slice(), map = {};
+    let v = 0;
+    films.forEach(f => {
+      let bi = -1, bt = -50;
+      free.forEach((id, i) => { const term = termFor(castById(id), f.genre); if (term > bt) { bt = term; bi = i; } });
+      map[f.id] = bi >= 0 ? free.splice(bi, 1)[0] : null;
+      v += bt;
+    });
+    return { map, value: v * 0.35 };
+  }
+  const rosterValue = (s, t, ids) => assignment(s, t, ids).value;
+  const onReleased = (s, id) => s.scripts.some(f => f.released && f.cast === id);
+  function assignCast(s, team) {                                    // put the roster where it does the most good
+    const { map } = assignment(s, team.id, team.cast);
+    for (const f of H.ownedBy(s, team.id)) {
+      if (f.released || !(f.id in map)) continue;
+      if (map[f.id] && f.cast !== map[f.id]) return { type: 'assign', scriptId: f.id, role: 'cast', id: map[f.id] };
+    }
+    return null;
+  }
+  const capOk = (s, from, give, want, to) => from.cast.length - give.length + want.length <= s.config.maxCastPerScript * H.ownedBy(s, from.id).length
+    && to.cast.length + give.length - want.length <= s.config.maxCastPerScript * H.ownedBy(s, to.id).length;
+  function legal(s, t, action) { try { H.act(s, t, action); return true; } catch (e) { return false; } }
+
+  // Answer an offer someone made me: take it, counter with more cash, or refuse.
+  function tradeReply(s, team, p) {
+    const tr = s.trades.find(x => x.to === team.id && x.status === 'pending');
+    if (!tr) return null;
+    const me = team.cast.filter(id => tr.want.indexOf(id) < 0).concat(tr.give);
+    const delta = rosterValue(s, team.id, me) - rosterValue(s, team.id, team.cast) + tr.cash;      // what I net, $M
+    const margin = MARGIN[p.id];
+    if (!legal(s, team.id, { type: 'tradeAccept', id: tr.id })) return { type: 'tradeReject', id: tr.id, text: 'That no longer works.' };
+    if (delta >= margin) return { type: 'tradeAccept', id: tr.id, text: line(s, team.id, 'yes', tr.id) };
+    if (delta > -9 && tr.counterOf == null) {
+      const ask = Math.ceil(margin + 0.5 - delta);
+      const cash = -(tr.cash + ask);                                                         // I now offer: I receive the extra
+      const counter = { type: 'tradeOffer', to: tr.from, give: tr.want, want: tr.give, cash, counterOf: tr.id, text: line(s, team.id, 'counter', tr.id) + ' ' + H.money(Math.abs(cash)) };
+      if (Math.abs(cash) <= s.config.maxBid && legal(s, team.id, counter)) return counter;
+    }
+    return { type: 'tradeReject', id: tr.id, text: line(s, team.id, 'no', tr.id) };
+  }
+
+  // Look for a swap that makes both sides better off (or one cast for cash they would take).
+  function propose(s, team, p) {
+    if (s.phase !== 'shopping') return null;
+    const sent = s.trades.filter(x => x.from === team.id);
+    if (sent.some(x => x.status === 'pending') || sent.filter(x => x.phase === s.phase).length >= 2) return null;
+    const mine = team.cast.filter(id => !onReleased(s, id));
+    const myBefore = rosterValue(s, team.id, team.cast);
+    let best = null;
+    s.teams.forEach(o => {
+      if (o.id === team.id) return;
+      const theirBefore = rosterValue(s, o.id, o.cast);
+      o.cast.filter(id => !onReleased(s, id)).forEach(wantId => {
+        [null].concat(mine).forEach(giveId => {
+          const give = giveId ? [giveId] : [], want = [wantId];
+          if (!capOk(s, team, give, want, o)) return;
+          const myGain = rosterValue(s, team.id, team.cast.filter(id => id !== giveId).concat(wantId)) - myBefore;
+          const theirGain = rosterValue(s, o.id, o.cast.filter(id => id !== wantId).concat(give)) - theirBefore;
+          const cash = Math.max(0, Math.ceil(MARGIN[persona(o.id).id] + 0.5 - theirGain));
+          const net = myGain - cash;
+          if (net >= 3 && cash <= 40 && (!best || net > best.net)) best = { o, give, want, cash, net };
+        });
+      });
+    });
+    if (!best) return null;
+    const names = H.castNames(best.want);
+    const action = { type: 'tradeOffer', to: best.o.id, give: best.give, want: best.want, cash: best.cash, text: line(s, team.id, 'offer', best.o.id).replace('{want}', names) };
+    return legal(s, team.id, action) ? action : null;
   }
 
   function mystery(s, team, p) {
@@ -82,6 +169,8 @@
   // is good in the genre, and crew just good enough to reach the target rating.
   function shopping(s, team, p) {
     const owned = H.ownedBy(s, team.id).filter(x => !x.released).sort((a, b) => b.rating - a.rating);
+    const fix = assignCast(s, team);                                // after a trade, the cast move to where they help most
+    if (fix) return fix;
     for (const sc of owned) {
       if (sc.rating < 18) continue;                                 // not worth dressing
       if (!sc.director) {
@@ -125,7 +214,7 @@
       if (!sc.cast) { const free = team.cast.find(id => !s.scripts.some(x => x.team === team.id && x.cast === id)); if (free) return { type: 'assign', scriptId: sc.id, role: 'cast', id: free }; }
       if (!sc.crew) { const free = team.crew.find(id => !s.scripts.some(x => x.team === team.id && x.crew === id)); if (free) return { type: 'assign', scriptId: sc.id, role: 'crew', id: free }; }
     }
-    return team.ready ? null : { type: 'ready' };
+    return propose(s, team, p) || (team.ready ? null : { type: 'ready' });          // last, and only once dressed: look for a trade
   }
   const castTerm = (c, sc) => (c.goodGenres.indexOf(sc.genre) >= 0 ? 25 : c.badGenres.indexOf(sc.genre) >= 0 ? -25 : 0);
 
@@ -166,5 +255,5 @@
     return s;
   }
 
-  return { next, run, persona, PERSONAS, worth };
+  return { next, run, persona, PERSONAS, worth, rosterValue, SAY };
 });
