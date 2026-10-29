@@ -1,0 +1,489 @@
+// Hollywood: the rules, and nothing else.
+//
+// Pure functions of plain JSON data: no DOM, no clock, no Math.random (the seed lives in state.rng), so the same file
+// runs in the browser (solo) and later on a server (multiplayer), and a game replays from seed + actions.
+//
+//   init(config?, opts?)       -> state     opts: { seed, humans: [teamIndex...] }
+//   act(state, team, action)   -> state     throws Error("why") when the action is illegal
+//   advance(state)             -> state     next phase, or the next weekend inside a season; state.events says what happened
+//   view(state, team)          -> state     what a team may see (mystery ratings and other teams' sealed bids are hidden)
+//   allReady / ratingOf / budgetOf / scriptProfit / standings / invariants
+//
+// Comments say FACT where a rule is read from the recovered original code (see ../_hollywood-ref/RECOVERED_RULES.md)
+// and INVENTED where this rebuild had to guess (the original's server was not recovered).
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./data.js'));
+  else root.Hollywood = factory(root.HollywoodData);
+})(typeof self !== 'undefined' ? self : this, function (D) {
+
+  const STUDIO_RATING = -50;                                   // FACT: a crew (or cast) the studio supplies itself
+  const clone = s => JSON.parse(JSON.stringify(s));
+  const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+  const money = n => (n < 0 ? '-$' : '$') + Math.abs(Math.round(n * 10) / 10) + 'M';
+
+  function makeRng(s) {                                        // mulberry32 over state.rng; each call advances it
+    return function rng() {
+      s.rng = (s.rng + 0x6D2B79F5) >>> 0;
+      let t = s.rng;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function shuffle(arr, rng) {
+    for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
+    return arr;
+  }
+  const byId = (list, id) => list.find(x => x.id === id);
+  const seasonOf = phase => D.SEASONS.find(s => phase.indexOf(s) === 0) || null;
+  const isAssembly = p => /Assembly$/.test(p);
+  const isPreview = p => /Preview$/.test(p);
+  const isRelease = p => D.SEASONS.indexOf(p) >= 0;             // FACT: isReleaseSeason
+
+  // ── start ───────────────────────────────────────────────────────────────────
+  function init(config, opts) {
+    opts = opts || {};
+    const cfg = Object.assign({}, D.DEFAULTS, config || {});
+    cfg.weeks = Object.assign({}, D.DEFAULTS.weeks, (config || {}).weeks);
+    cfg.pools = Object.assign({}, D.DEFAULTS.pools, (config || {}).pools);
+    if (cfg.teams < 2 || cfg.teams > D.TEAMS.length) throw new Error('teams must be 2 to ' + D.TEAMS.length);
+    if (cfg.mysteryCount + cfg.scottishCount > D.SCRIPTS.length) throw new Error('not enough scripts');
+    const humans = opts.humans || [0];
+    const s = {
+      v: 1, rng: (opts.seed == null ? 1 : opts.seed) >>> 0, config: cfg, phase: 'welcome', events: [],
+      teams: D.TEAMS.slice(0, cfg.teams).map((t, i) => ({ id: i, colorId: t.id, name: t.name + ' Studio', human: humans.indexOf(i) >= 0, bids: cfg.bids, ready: false, cast: [], crew: [] })),
+      scripts: [], mystery: { bids: {} }, scottish: { bids: [] },
+      directors: D.DIRECTORS.map(d => ({ id: d.id, slotsLeft: cfg.directorSlots })),
+      castTeam: {}, crewTeam: {},                              // talent id -> team index that bought them
+      negotiations: {}, rejects: {}, blocked: {},
+      season: null, weekend: 0, log: [], results: null,
+    };
+    makeRng(s)();                                              // spend one draw so seed 0 and 1 differ in play
+    return s;
+  }
+
+  // ── reading a state ─────────────────────────────────────────────────────────
+  const scriptById = (s, id) => s.scripts.find(x => x.id === id);
+  const castOf = (s, sc) => (sc.cast ? byId(D.CAST, sc.cast) : null);
+  const crewOf = (s, sc) => (sc.crew ? byId(D.CREW, sc.crew) : null);
+  const directorOf = (s, sc) => (sc.director ? byId(D.DIRECTORS, sc.director.id) : null);
+  const ownedBy = (s, t) => s.scripts.filter(x => x.team === t);
+
+  // FACT (Script.getRating): script + crew + 25 for a preferred-genre director + the cast term; clamped to 0.1..100 unless raw.
+  function ratingOf(s, sc, raw) {
+    const dir = directorOf(s, sc), cast = castOf(s, sc), crew = crewOf(s, sc);
+    const castTerm = cast ? (cast.goodGenres.indexOf(sc.genre) >= 0 ? 25 : cast.badGenres.indexOf(sc.genre) >= 0 ? -25 : 0) : STUDIO_RATING;
+    const total = sc.rating + (crew ? crew.rating : STUDIO_RATING) + (dir && dir.genres.indexOf(sc.genre) >= 0 ? 25 : 0) + castTerm + (sc.swing || 0);
+    return raw ? total : (total > 100 ? 100 : total <= 0 ? 0.1 : total);
+  }
+  const buzzOf = sc => (sc.buzz <= 0 ? 0.1 : sc.buzz > 100 ? 100 : sc.buzz);                      // FACT: Script.getBuzz
+  const marketingCost = (s, sc) => s.config.marketing[sc.marketing] || 0;                            // FACT: $0..$40M = level 0..4
+  // FACT (Script.budget): every purchase and hire that went into the film.
+  function budgetOf(s, sc) {
+    const cast = castOf(s, sc), crew = crewOf(s, sc);
+    return sc.mysteryBid + sc.scottishBid + (sc.director ? sc.director.fee : 0) + (cast ? cast.price : 0) + (crew ? crew.price : 0) + marketingCost(s, sc);
+  }
+  // What a film made after the director's cut, and what it made after its whole budget (FACT: scriptProfitAndLoss without
+  // the partner split; the original subtracts the director's equity twice for the controlling team, this rebuild once).
+  const directorCut = sc => sc.revenue * (sc.director ? sc.director.equity : 0) / 100;
+  const filmProfit = (s, sc) => sc.revenue - directorCut(sc) - budgetOf(s, sc);
+  // FACT (Team.totalProfitAndLoss): a studio's profit is the sum of its production log. Purchases fall on the owner alone
+  // (a silent partner "pays $0M"); director fees and marketing are shared with a silent partner; cast and crew are the
+  // buyer's; revenue after the director's cut is shared. Where the original is silent the split is INVENTED.
+  function teamProfit(s, t) {
+    return s.log.reduce((a, e) => a + (e.team === t ? (e.amt || 0) : 0), 0);
+  }
+  // Split a cost the film shares with a silent partner into [team, share] pairs.
+  function shares(sc, amt) {
+    return sc.partner != null ? [[sc.team, amt / 2, false], [sc.partner, amt / 2, true]] : [[sc.team, amt, false]];
+  }
+  function logShared(s, sc, text, amt) {                                  // text is the owner's line; the partner's is "controlling partner ..."
+    shares(sc, amt).forEach(p => log(s, p[0], p[2] ? 'controlling partner ' + text : text, -p[1]));
+  }
+  function standings(s) {
+    return s.teams.map(t => ({ team: t.id, name: t.name, profit: Math.round(teamProfit(s, t.id) * 10) / 10 })).sort((a, b) => b.profit - a.profit);
+  }
+  const allReady = s => s.teams.every(t => t.ready);
+
+  // ── what a team may see ─────────────────────────────────────────────────────
+  function view(s, team) {
+    const v = clone(s);
+    v.scripts.forEach(sc => { if (sc.hiddenRating) { sc.rating = null; sc.buzz = null; } });
+    if (s.phase === 'mystery') {
+      const mine = (s.mystery.bids[team] || {});
+      v.mystery.bids = {}; v.mystery.bids[team] = mine;
+    }
+    v.rng = 0;
+    return v;
+  }
+
+  function log(s, team, text, amt) { s.log.push({ team, text, amt: amt == null ? null : Math.round(amt * 10) / 10, phase: s.phase }); }
+  function sameTeam(s, t) { if (!Number.isInteger(t) || t < 0 || t >= s.teams.length) throw new Error('no such team'); return s.teams[t]; }
+  function bidAmount(s, amt) {
+    if (!Number.isInteger(amt) || amt < 1 || amt > s.config.maxBid) throw new Error('a bid is a whole number from 1 to ' + s.config.maxBid);   // FACT: isValidAmount
+    return amt;
+  }
+
+  // ── acting ──────────────────────────────────────────────────────────────────
+  function act(state, teamIdx, action) {
+    const s = clone(state);
+    s.events = [];
+    const team = sameTeam(s, teamIdx);
+    if (!action || typeof action.type !== 'string') throw new Error('no action');
+    const rng = makeRng(s);
+    const handler = HANDLERS[action.type];
+    if (!handler) throw new Error('unknown action ' + action.type);
+    handler(s, team, action, rng);
+    return s;
+  }
+
+  const HANDLERS = {
+    ready(s, team, a) {
+      if (isRelease(s.phase) || s.phase === 'gameOver') throw new Error('nothing to confirm now');
+      team.ready = a.value !== false;
+    },
+
+    // Sealed bid on a mystery script. One bid from the shared pool per script; bidding 0 withdraws and refunds it.
+    mysteryBid(s, team, a) {
+      if (s.phase !== 'mystery') throw new Error('the mystery auction is not open');
+      const sc = scriptById(s, a.scriptId);
+      if (!sc || sc.pool !== 'mystery') throw new Error('that script is not in the mystery auction');
+      const mine = (s.mystery.bids[team.id] = s.mystery.bids[team.id] || {});
+      if (a.amt === 0) { if (mine[sc.id] != null) { delete mine[sc.id]; team.bids++; } return; }
+      bidAmount(s, a.amt);
+      if (mine[sc.id] == null) { if (team.bids < 1) throw new Error('no bids remaining'); team.bids--; }
+      mine[sc.id] = a.amt;
+    },
+
+    // Open bid on a script in the scottish auction. FACT: it must beat the current top bid; it spends one bid.
+    bid(s, team, a) {
+      if (s.phase !== 'scottish') throw new Error('the bidding is not open');
+      const sc = scriptById(s, a.scriptId);
+      if (!sc || sc.team != null || sc.pool === 'mystery' && !sc.unsoldMystery) throw new Error('that script is not up for bidding');
+      bidAmount(s, a.amt);
+      if (team.bids < 1) throw new Error('no bids remaining');
+      const top = topBid(s, sc.id);
+      if (top && a.amt <= top.amt) throw new Error('you must bid more than $' + top.amt + 'M');
+      team.bids--;
+      s.scottish.bids.push({ team: team.id, scriptId: sc.id, amt: a.amt, n: s.scottish.bids.length });
+    },
+
+    // Offer a director a fee and a share of the gross for one of your films.
+    offerDirector(s, team, a, rng) {
+      if (s.phase !== 'shopping') throw new Error('talent is hired during Acquire Talent');
+      const sc = scriptById(s, a.scriptId);
+      const dir = byId(D.DIRECTORS, a.dirId);
+      if (!sc || sc.team !== team.id) throw new Error('you can only hire for a film you control');
+      if (!dir) throw new Error('no such director');
+      if (sc.director) throw new Error('that film already has a director');
+      const amt = bidAmount(s, a.amt);
+      const equity = a.equity || 0;
+      if (!Number.isInteger(equity) || equity < 0 || equity % 10 || equity > s.config.maxShares * 10) throw new Error('shares are 0 to ' + s.config.maxShares);
+      const key = team.id + '|' + dir.id + '|' + sc.id;
+      const chat = (s.negotiations[key] = s.negotiations[key] || []);
+      const slots = s.directors.find(d => d.id === dir.id);
+      chat.push({ from: 'you', type: 'offer', amt, equity });
+      if (s.blocked[key] || slots.slotsLeft < 1) { chat.push({ from: 'them', type: 'blocked', text: dir.name + ' ' + D.BLOCKED_LINE }); return; }
+      const voice = D.VOICES[dir.voice];
+      const pick = list => list[Math.floor(rng() * list.length)];
+      const ask = directorAsk(dir, sc);
+      const value = amt + equity / 100 * sc.rating;               // FACT: getValueOfOffer = amt + equity/100 * script rating
+      const ratio = value / ask;
+      chat.push({ from: 'them', type: 'thinking', text: pick(voice.thinking) });
+      if (ratio >= 1) {
+        signDirector(s, team, sc, dir, amt, equity);
+        chat.push({ from: 'them', type: 'accept', text: pick(voice.accept) });
+      } else if (ratio >= 0.85) {
+        chat.push({ from: 'them', type: 'close', text: pick(voice.close) });
+      } else if (ratio >= 0.6) {
+        const counterAmt = Math.max(amt + 1, Math.ceil(ask - equity / 100 * sc.rating));
+        chat.push({ from: 'them', type: 'counter', amt: counterAmt, equity, text: pick(voice.counter) + ' $' + counterAmt + 'M' + equityText(equity) + '?' });
+      } else {
+        const n = (s.rejects[key] = (s.rejects[key] || 0) + 1);
+        if (n >= 2) s.blocked[key] = true;                          // two flat refusals and the director looks elsewhere
+        chat.push({ from: 'them', type: 'reject', text: pick(voice.reject) });
+      }
+    },
+
+    acceptCounter(s, team, a) {
+      if (s.phase !== 'shopping') throw new Error('talent is hired during Acquire Talent');
+      const sc = scriptById(s, a.scriptId);
+      const dir = byId(D.DIRECTORS, a.dirId);
+      if (!sc || !dir || sc.team !== team.id) throw new Error('you can only hire for a film you control');
+      if (sc.director) throw new Error('that film already has a director');
+      const chat = s.negotiations[team.id + '|' + dir.id + '|' + sc.id] || [];
+      const last = chat[chat.length - 1];
+      if (!last || last.type !== 'counter') throw new Error('there is no counter-offer to accept');
+      const slots = s.directors.find(d => d.id === dir.id);
+      if (slots.slotsLeft < 1) throw new Error(dir.name + ' ' + D.BLOCKED_LINE);
+      signDirector(s, team, sc, dir, last.amt, last.equity);
+      chat.push({ from: 'you', type: 'accept', amt: last.amt, equity: last.equity });
+    },
+
+    // Buy a cast member or a crew member into your roster (they go on a film with `assign`).
+    hireCast(s, team, a) { hireTalent(s, team, a.id, 'cast'); },
+    hireCrew(s, team, a) { hireTalent(s, team, a.id, 'crew'); },
+
+    // Put cast or crew you own on a film you control, or take them off (id: null puts the studio in the job).
+    assign(s, team, a) {
+      if (s.phase !== 'shopping' && !isAssembly(s.phase)) throw new Error('crews are assigned before a season');
+      const sc = scriptById(s, a.scriptId);
+      if (!sc || sc.team !== team.id) throw new Error('you can only crew a film you control');
+      if (sc.released) throw new Error('that film is already released');
+      if (a.role !== 'cast' && a.role !== 'crew') throw new Error('role is cast or crew');
+      const roster = team[a.role];
+      if (a.id != null) {
+        if (roster.indexOf(a.id) < 0) throw new Error('you have not hired them');
+        s.scripts.forEach(o => { if (o.team === team.id && o[a.role] === a.id) o[a.role] = null; });   // one film at a time
+      }
+      sc[a.role] = a.id == null ? null : a.id;
+    },
+
+    // Schedule a film for this season with a marketing level (0..4 = $0..$40M). A released film cannot change.
+    release(s, team, a) {
+      if (!isAssembly(s.phase)) throw new Error('films are released while preparing a season');
+      const sc = scriptById(s, a.scriptId);
+      if (!sc || sc.team !== team.id) throw new Error('you can only release a film you control');
+      if (sc.released) throw new Error('that film is already released');
+      const lvl = a.marketing;
+      if (!Number.isInteger(lvl) || lvl < 0 || lvl >= s.config.marketing.length) throw new Error('marketing is level 0 to ' + (s.config.marketing.length - 1));
+      sc.marketing = lvl;
+      sc.released = true;
+      sc.season = seasonOf(s.phase);
+      if (marketingCost(s, sc)) logShared(s, sc, D.PHASE_LABEL[s.phase] + ": marketing '" + sc.title + "'", marketingCost(s, sc));
+    },
+  };
+
+  function directorAsk(dir, sc) {
+    const match = dir.genres.indexOf(sc.genre) >= 0;
+    return dir.fee * (match ? 1 : 1.5) * (0.7 + 0.6 * dir.conf / 100);           // INVENTED
+  }
+  const equityText = e => (e === 0 ? '' : ' and ' + e / 10 + ' share' + (e === 10 ? '' : 's'));   // FACT wording
+  function signDirector(s, team, sc, dir, amt, equity) {
+    sc.director = { id: dir.id, fee: amt, equity };
+    s.directors.find(d => d.id === dir.id).slotsLeft--;
+    logShared(s, sc, "hired director '" + dir.name + "'", amt);
+  }
+  function hireTalent(s, team, id, role) {
+    if (s.phase !== 'shopping' && !isAssembly(s.phase)) throw new Error('talent is hired before a season');
+    const list = role === 'cast' ? D.CAST : D.CREW;
+    const item = byId(list, id);
+    if (!item) throw new Error('no such ' + role);
+    const owners = role === 'cast' ? s.castTeam : s.crewTeam;
+    if (owners[id] != null) throw new Error(item.name + ' is already hired');
+    const owned = ownedBy(s, team.id).length;
+    if (role === 'cast' && team.cast.length + 1 > s.config.maxCastPerScript * owned) throw new Error('at most ' + s.config.maxCastPerScript + ' cast per film you own');   // FACT
+    if (role === 'crew' && team.crew.length + 1 > owned) throw new Error('at most one crew per film you own');                                                      // INVENTED
+    owners[id] = team.id;
+    team[role].push(id);
+    log(s, team.id, 'hired ' + role + " '" + item.name + "'", -item.price);
+  }
+  const topBid = (s, scriptId) => s.scottish.bids.filter(b => b.scriptId === scriptId).sort((a, b) => b.amt - a.amt || a.n - b.n)[0];
+  // FACT (Bid.getWinningBid / getSecondPlaceBid): the best bid of each team, in order; second place is the next team.
+  function rankedBids(s, scriptId) {
+    const seen = [];
+    return s.scottish.bids.filter(b => b.scriptId === scriptId).sort((a, b) => b.amt - a.amt || a.n - b.n)
+      .filter(b => (seen.indexOf(b.team) >= 0 ? false : (seen.push(b.team), true)));
+  }
+
+  // ── moving on ───────────────────────────────────────────────────────────────
+  function advance(state) {
+    const s = clone(state);
+    s.events = [];
+    const rng = makeRng(s);
+    const step = ADVANCE[s.phase];
+    if (!step) throw new Error('the game is over');
+    step(s, rng);
+    return s;
+  }
+  function goto(s, phase) { s.phase = phase; s.teams.forEach(t => { t.ready = false; }); }
+
+  const ADVANCE = {
+    welcome(s, rng) {
+      const cfg = s.config;
+      const deck = shuffle(D.SCRIPTS.slice(), rng).slice(0, cfg.mysteryCount + cfg.scottishCount);
+      s.scripts = deck.map((d, i) => ({
+        id: d.id, title: d.title, genre: d.genre, summary: d.summary, img: d.img, poster: d.poster,
+        pool: i < cfg.mysteryCount ? 'mystery' : 'scottish', hiddenRating: i < cfg.mysteryCount, unsoldMystery: false,
+        rating: Math.round(cfg.minScriptRating + rng() * (cfg.maxScriptRating - cfg.minScriptRating)),     // FACT: setInitialRatingAndBuzz
+        buzz: Math.round(cfg.minBuzz + rng() * (cfg.maxBuzz - cfg.minBuzz)),
+        team: null, partner: null, director: null, cast: null, crew: null,
+        mysteryBid: 0, scottishBid: 0, marketing: 0, released: false, season: null,
+        revenue: 0, weekly: [], out: false, knockout: null, swing: 0, finalRating: null,
+      }));
+      goto(s, 'mystery');
+    },
+
+    // Highest sealed bid wins and pays its own bid; ties go to a coin flip. Unsold mystery scripts join the bidding.
+    mystery(s, rng) {
+      s.scripts.filter(sc => sc.pool === 'mystery').forEach(sc => {
+        const bids = Object.keys(s.mystery.bids).map(t => ({ team: +t, amt: (s.mystery.bids[t] || {})[sc.id] })).filter(b => b.amt != null);
+        if (!bids.length) { sc.unsoldMystery = true; return; }
+        const top = Math.max.apply(null, bids.map(b => b.amt));
+        const tied = bids.filter(b => b.amt === top);
+        const win = tied[Math.floor(rng() * tied.length)];
+        sc.team = win.team; sc.mysteryBid = win.amt;
+        log(s, win.team, "Mystery Auction: purchased '" + sc.title + "'", -win.amt);
+        s.events.push({ type: 'mysteryWon', scriptId: sc.id, team: win.team, amt: win.amt });
+      });
+      s.scripts.forEach(sc => { sc.hiddenRating = false; });                                  // results show every rating
+      goto(s, 'mysteryResults');
+    },
+
+    mysteryResults(s) { goto(s, 'scottish'); },
+
+    // Each script goes to its top bidder, who pays; the next team's best bid makes it a silent partner at no cost.
+    scottish(s) {
+      s.scripts.filter(sc => sc.team == null).forEach(sc => {
+        const ranked = rankedBids(s, sc.id);
+        if (!ranked.length) return;
+        sc.team = ranked[0].team; sc.scottishBid = ranked[0].amt;
+        log(s, sc.team, "Scottish Auction: purchased '" + sc.title + "'", -sc.scottishBid);
+        if (ranked[1]) {
+          sc.partner = ranked[1].team;
+          log(s, sc.partner, "Scottish Auction: became silent partner of '" + sc.title + "'", 0);
+        }
+        s.events.push({ type: 'scottishWon', scriptId: sc.id, team: sc.team, partner: sc.partner, amt: sc.scottishBid });
+      });
+      goto(s, 'shopping');
+    },
+
+    shopping(s) { s.season = 'spring'; goto(s, 'springAssembly'); },
+
+    springAssembly(s, rng) { lockSeason(s, rng, 'spring'); goto(s, 'springPreview'); },
+    summerAssembly(s, rng) { lockSeason(s, rng, 'summer'); goto(s, 'summerPreview'); },
+    holidayAssembly(s, rng) { lockSeason(s, rng, 'holiday'); goto(s, 'holidayPreview'); },
+    springPreview(s) { startSeason(s, 'spring'); },
+    summerPreview(s) { startSeason(s, 'summer'); },
+    holidayPreview(s) { startSeason(s, 'holiday'); },
+    spring(s, rng) { weekend(s, rng, 'spring', 'summerAssembly'); },
+    summer(s, rng) { weekend(s, rng, 'summer', 'holidayAssembly'); },
+    holiday(s, rng) { weekend(s, rng, 'holiday', null); },
+  };
+
+  // The film is wrapped: its final rating is fixed now. INVENTED: a less reliable director swings the result.
+  function lockSeason(s, rng, season) {
+    s.season = season;
+    s.scripts.filter(sc => sc.released && sc.season === season).forEach(sc => {
+      const dir = directorOf(s, sc);
+      sc.swing = dir ? Math.round((rng() - 0.5) * 2 * (100 - dir.conf) * 0.4 * 10) / 10 : 0;
+      sc.finalRating = Math.round(ratingOf(s, sc, true) * 10) / 10;
+      sc.buzz = clamp(sc.buzz + sc.marketing * 10, 0, 100);                                       // INVENTED: +10 buzz per marketing level
+    });
+  }
+  function startSeason(s, season) { s.season = season; s.weekend = 0; goto(s, season); }
+
+  // INVENTED: how good a film is on 0..1 for the box office. It reads the raw rating (the shown 0..100 rating saturates, and then
+  // nothing would tell a great film from a good one): -50 is a film the studio made alone, 200 is everything going right.
+  const quality = (s, sc) => clamp((ratingOf(s, sc, true) + 50) / 250, 0, 1);
+
+  // One weekend. INVENTED: the season's pool is shared out weekly by appeal (rating and buzz), same-genre films split a
+  // crowded genre, buzz drifts toward the film's rating (word of mouth), and weak films are pulled from theatres.
+  function weekend(s, rng, season, next) {
+    const weeks = s.config.weeks[season];
+    const live = s.scripts.filter(sc => sc.released && sc.season === season && !sc.out);
+    const weekPool = s.config.pools[season] / weeks;
+    if (live.length) {
+      const genreCount = {};
+      live.forEach(sc => { genreCount[sc.genre] = (genreCount[sc.genre] || 0) + 1; });
+      const weights = live.map(sc => {
+        const appeal = quality(s, sc) * 0.6 + buzzOf(sc) / 100 * 0.4;
+        return Math.max(0.01, Math.pow(appeal, 1.6)) / (1 + 0.3 * (genreCount[sc.genre] - 1));
+      });
+      const total = weights.reduce((a, b) => a + b, 0);
+      const earned = weights.map(w => Math.round(weekPool * w / total * 10) / 10);
+      live.forEach((sc, i) => {
+        sc.revenue = Math.round((sc.revenue + earned[i]) * 10) / 10;
+        sc.weekly.push({ week: s.weekend, earned: earned[i], buzz: Math.round(sc.buzz * 10) / 10, share: weights[i] / total });
+        s.events.push({ type: 'earned', scriptId: sc.id, earned: earned[i], week: s.weekend, share: weights[i] / total });
+      });
+      live.forEach(sc => {                                                                         // word of mouth, then noise
+        sc.buzz = clamp(sc.buzz + (quality(s, sc) * 100 - sc.buzz) * 0.25 + (rng() - 0.5) * 10, 0, 100);
+      });
+      if (s.weekend < weeks - 1 && live.length > 1) {                                              // knockouts, never the last film
+        const fair = 1 / live.length;
+        const order = live.map((sc, i) => ({ sc, share: weights[i] / total })).sort((a, b) => a.share - b.share);
+        order.forEach(o => {
+          if (o.share < 0.35 * fair && s.scripts.filter(x => x.released && x.season === season && !x.out).length > 1) {
+            o.sc.out = true;
+            o.sc.knockout = buzzOf(o.sc) < ratingOf(s, o.sc) ? 'buzz' : 'rating';
+            s.events.push({ type: 'knockout', scriptId: o.sc.id, reason: o.sc.knockout });
+          }
+        });
+      }
+    }
+    s.weekend++;
+    if (s.weekend < weeks) return;                                                                 // more weekends to run
+    s.events.push({ type: 'seasonOver', season });
+    s.scripts.forEach(sc => {
+      if (sc.released && sc.season === season) {                                                   // FACT wording
+        const net = sc.revenue - directorCut(sc);
+        log(s, sc.team, capital(season) + ": released '" + sc.title + "' with " + (sc.partner != null ? '50' : '100') + '% equity', sc.partner != null ? net / 2 : net);
+        if (sc.partner != null) log(s, sc.partner, capital(season) + ": silent partner of '" + sc.title + "' with 50% equity", net / 2);
+      }
+    });
+    if (next) { s.season = next.replace('Assembly', ''); goto(s, next); }
+    else { finish(s); }
+  }
+  const capital = w => w.charAt(0).toUpperCase() + w.slice(1);
+
+  function finish(s) {
+    goto(s, 'gameOver');
+    const released = s.scripts.filter(sc => sc.released);
+    const best = (key, dir) => released.slice().sort((a, b) => dir * (key(b) - key(a)))[0];
+    s.results = {
+      standings: standings(s),
+      bestRated: (best(sc => sc.finalRating == null ? -1e9 : sc.finalRating, 1) || {}).id || null,
+      mostRevenue: (best(sc => sc.revenue, 1) || {}).id || null,
+      lowestBudget: (best(sc => budgetOf(s, sc), -1) || {}).id || null,
+    };
+  }
+
+  // ── checking a state ────────────────────────────────────────────────────────
+  function invariants(s) {
+    const bad = [];
+    if (D.PHASES.indexOf(s.phase) < 0) bad.push('unknown phase ' + s.phase);
+    s.teams.forEach(t => {
+      if (!Number.isInteger(t.bids) || t.bids < 0) bad.push(t.name + ' has ' + t.bids + ' bids');
+      if (t.cast.length > s.config.maxCastPerScript * Math.max(ownedBy(s, t.id).length, t.cast.length ? 1 : 0) && ownedBy(s, t.id).length) bad.push(t.name + ' holds too much cast');
+    });
+    const seenCast = {}, seenCrew = {};
+    s.scripts.forEach(sc => {
+      if (sc.team != null && sc.partner === sc.team) bad.push(sc.title + ' is its own silent partner');
+      if (sc.partner != null && sc.team == null) bad.push(sc.title + ' has a partner but no owner');
+      if (sc.released && sc.season == null) bad.push(sc.title + ' is released with no season');
+      if (sc.cast && s.teams[sc.team] && s.teams[sc.team].cast.indexOf(sc.cast) < 0) bad.push(sc.title + ' uses cast its team does not own');
+      if (sc.crew && s.teams[sc.team] && s.teams[sc.team].crew.indexOf(sc.crew) < 0) bad.push(sc.title + ' uses crew its team does not own');
+      if (sc.cast) { if (seenCast[sc.cast]) bad.push(sc.cast + ' is on two films'); seenCast[sc.cast] = 1; }
+      if (sc.crew) { if (seenCrew[sc.crew]) bad.push(sc.crew + ' is on two films'); seenCrew[sc.crew] = 1; }
+      if (!Number.isFinite(sc.revenue) || sc.revenue < 0) bad.push(sc.title + ' revenue is ' + sc.revenue);
+      if (sc.director && (sc.director.equity < 0 || sc.director.equity > s.config.maxShares * 10)) bad.push(sc.title + ' has bad equity');
+      if (sc.released && s.teams[sc.team] == null) bad.push(sc.title + ' released with no owner');
+    });
+    s.directors.forEach(d => { if (d.slotsLeft < 0 || d.slotsLeft > s.config.directorSlots) bad.push(d.id + ' has ' + d.slotsLeft + ' slots'); });
+    const signed = {};
+    s.scripts.forEach(sc => { if (sc.director) signed[sc.director.id] = (signed[sc.director.id] || 0) + 1; });
+    Object.keys(signed).forEach(id => { if (signed[id] > s.config.directorSlots) bad.push(id + ' directs ' + signed[id] + ' films'); });
+    // Money is conserved: what the studios' ledgers add up to is what the films took in (after director cuts) minus every
+    // purchase, fee, hire and marketing dollar that was spent.
+    const spent = s.scripts.reduce((a, sc) => a + sc.mysteryBid + sc.scottishBid + (sc.director ? sc.director.fee : 0) + (sc.released ? marketingCost(s, sc) : 0), 0)
+      + Object.keys(s.castTeam).reduce((a, id) => a + byId(D.CAST, id).price, 0) + Object.keys(s.crewTeam).reduce((a, id) => a + byId(D.CREW, id).price, 0);
+    const seasonDone = season => D.PHASES.indexOf(s.phase) > D.PHASES.indexOf(season);          // its revenue reaches the ledger when it ends
+    const taken = s.scripts.reduce((a, sc) => a + (sc.season && !seasonDone(sc.season) ? 0 : sc.revenue - directorCut(sc)), 0);
+    const ledger = s.teams.reduce((a, t) => a + teamProfit(s, t.id), 0);
+    if (Math.abs(ledger - (taken - spent)) > 0.5 + s.log.length * 0.05) bad.push('ledger ' + ledger.toFixed(1) + ' != revenue ' + taken.toFixed(1) + ' - spend ' + spent.toFixed(1));
+    if (s.phase === 'gameOver') {
+      D.SEASONS.forEach(season => {
+        const films = s.scripts.filter(sc => sc.released && sc.season === season);
+        const got = films.reduce((a, sc) => a + sc.revenue, 0);
+        const cap = s.config.pools[season];
+        if (got > cap + films.length * 0.2 + 1) bad.push(season + ' grossed ' + got + ' of a ' + cap + ' pool');
+        if (films.length && got < cap - films.length * 0.2 - 1) bad.push(season + ' left money on the table: ' + got + ' of ' + cap);
+      });
+    }
+    return bad;
+  }
+
+  return { init, act, advance, view, allReady, ratingOf, budgetOf, filmProfit, directorCut, teamProfit, standings, invariants,
+    quality, topBid, rankedBids, directorAsk, equityText, money, scriptById, ownedBy, castOf, crewOf, directorOf, marketingCost, buzzOf, isAssembly, isPreview, isRelease, seasonOf };
+});

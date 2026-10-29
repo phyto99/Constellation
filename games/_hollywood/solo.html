@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hollywood</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' fill='%23000'/%3E%3Cpath d='M12 3l6 8H6zM12 12l6 8H6z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Righteous&display=swap" rel="stylesheet">
+<style>
+/* The original used HerbusBold for titles; that font file was not recovered. If it is installed it is used, otherwise Righteous stands in.
+   To ship it: put Herbus-Bold.otf in assets/fonts/ and add  url(assets/fonts/Herbus-Bold.otf)  to the src below. */
+@font-face { font-family: HerbusBold; src: local('HerbusBold'), local('Herbus Bold'), local('Herbus-Bold'); }
+:root { --white:#fff; --grey:grey; --dim:#7a7a7a; --blue:#0068ff; --red:#ff2500; --me:#22d3e0; }
+* { box-sizing: border-box; }
+html, body { margin:0; padding:0; background:#000; color:#fff; font-family:'Space Mono', 'Courier New', monospace; overflow-x:hidden; }
+h1,h2,h3,h4 { font-family:HerbusBold, Righteous, 'Space Mono', sans-serif; font-weight:400; margin:15px 0; letter-spacing:2px; }
+.title-font { font-family:HerbusBold, Righteous, 'Space Mono', sans-serif; letter-spacing:2px; }
+p { font-size:.8em; }
+button { cursor:pointer; border:1px solid grey; color:#fff; background:#000; border-radius:3em; font-family:inherit; font-size:.85em; padding:6px 16px; }
+button:hover:not(:disabled) { background:#fff; color:#000; }
+button:disabled { color:#555; border-color:#444; cursor:not-allowed; }
+input, select { font-family:inherit; font-size:.9em; background:#000; color:#fff; border:1px solid #888; border-radius:3em; padding:4px 10px; }
+input[type=number]::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
+input:focus, select:focus { outline:1px solid #fff; }
+select, select option { color:#fff; background:#000; }
+::-webkit-scrollbar { width:3px; height:3px; } ::-webkit-scrollbar-thumb { background:rgba(255,255,255,.25); border-radius:10px; }
+
+svg.g { width:1.25em; height:1.25em; vertical-align:middle; flex:none; }
+#app { min-height:100vh; display:flex; flex-direction:column; }
+.bar { display:flex; justify-content:space-between; align-items:center; padding:10px 18px; font-size:.8em; border-bottom:.75px solid #333; }
+.bar .logo svg { width:20px; height:20px; display:block; }
+.bar a, .bar span.link { color:#fff; cursor:pointer; margin-left:18px; text-decoration:none; }
+.bar a:hover { text-decoration:underline; }
+#stage { flex:1; position:relative; padding:0 18px 40px; }
+
+/* top status: seasons table + phase ring + chips */
+.head { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; padding-top:14px; min-height:150px; }
+.seasons { font-size:.78em; border-spacing:0; }
+.seasons td, .seasons th { padding:3px 10px 3px 0; text-align:left; font-weight:400; }
+.seasons th { color:#fff; padding-bottom:6px; }
+.seasons tr.now td { color:#fff; text-decoration:underline; } .seasons td { color:#ddd; }
+.ring { position:relative; width:130px; height:100px; margin:0 auto; text-align:center; }
+.ring svg { position:absolute; left:5px; top:-10px; width:120px; height:120px; }
+.ring .txt { position:absolute; left:15px; right:15px; top:-10px; height:120px; display:flex; flex-direction:column; justify-content:center; align-items:center; font-size:.72em; line-height:1.35; text-align:center; }
+.chips { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; margin:6px 0 10px; }
+.chip { display:inline-flex; align-items:center; gap:4px; padding:6px 9px; font-size:.78em; font-weight:700; color:#000; }
+.chip svg { width:14px; height:14px; }
+.chip.me { outline:2px solid #fff; outline-offset:2px; }
+.spacer { width:230px; }
+.note { text-align:center; font-size:.8em; color:#cfcfcf; min-height:20px; margin:0 0 6px; }
+.err { color:#ff6b6b; }
+.center { text-align:center; }
+
+/* welcome */
+.welcome { text-align:center; padding-top:16vh; }
+.welcome img.logo { width:min(430px,70vw); display:block; margin:0 auto 18px; }
+.welcome p { font-size:.85em; color:#cfcfcf; margin:6px 0; }
+.welcome .row { margin:16px 0; display:flex; justify-content:center; gap:10px; flex-wrap:wrap; align-items:center; }
+.pill { padding:6px 14px; border:.75px solid #fff; border-radius:32px; cursor:pointer; font-size:.8em; background:#000; }
+.pill.on { background:#fff; color:#000; }
+.go { padding:16px 56px; border:1.5px solid #fff; font-size:1em; margin-top:18px; }
+.go:hover:not(:disabled) { font-weight:bolder; }
+@keyframes flare { 0%,100% { opacity:.25; transform:scale(1);} 50% { opacity:.6; transform:scale(1.2);} }
+.flare { position:fixed; pointer-events:none; border-radius:50%; background:radial-gradient(circle, rgba(255,255,255,.55) 0, rgba(243,206,205,.25) 35%, transparent 70%); animation:flare 5s infinite; }
+
+/* script cards (auction) */
+.grid { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:28px 36px; margin:18px 0; }
+.card { position:relative; border-top:3px solid #fff; padding-top:6px; }
+.card .line { position:absolute; left:0; right:0; top:-3px; height:3px; background:var(--lead,#fff); box-shadow:0 0 8px var(--lead,#fff); }
+.card.out .t { color:#6b6b6b; } .card.out .meta { color:#4d4d4d; }
+.card .box { display:flex; border:.75px solid #fff; min-height:60px; }
+.card .bids { width:92px; flex:none; display:flex; flex-direction:column; border-right:.75px solid #fff; }
+.card .bids .cell { display:flex; align-items:center; gap:5px; padding:3px 6px; font-size:.78em; font-weight:700; color:#000; min-height:22px; }
+.card .bids .cell.lead { font-size:.9em; min-height:30px; }
+.card .bids .cell.rest { background:#000; color:#fff; font-weight:400; }
+.card .bids .cell svg { width:13px; height:13px; flex:none; }
+.card .main { flex:1; min-width:0; padding:3px 8px 6px; }
+.card .t { font-family:HerbusBold, Righteous, sans-serif; font-size:1.7em; letter-spacing:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.15; }
+.card .meta { font-size:.76em; display:flex; align-items:center; gap:6px; color:#b9b9b9; margin:2px 0 4px; white-space:nowrap; }
+.card .meta svg.g { width:16px; height:16px; }
+.eq { display:flex; gap:5px; }
+.eq i { flex:1; height:12px; background:#000; border:1px solid #888; }
+.card input.bid { width:130px; margin-top:6px; border-radius:0; border:0; border-bottom:1px solid #fff; padding:4px 0; background:none; }
+.hint { font-size:.74em; color:#aaa; margin-top:4px; min-height:15px; }
+.remaining { text-align:center; margin:16px 0 0; font-size:.9em; letter-spacing:1px; }
+svg.hex { width:15px; height:15px; vertical-align:middle; }
+
+/* mystery */
+.myst { display:flex; justify-content:center; flex-wrap:wrap; gap:30px; margin-top:30px; }
+.myst .m { width:min(300px,86vw); border:.75px solid #fff; padding:14px; text-align:center; }
+.myst .m .q { font-size:2.4em; color:#fff; margin:6px 0; font-family:HerbusBold, Righteous, sans-serif; }
+.results { display:flex; justify-content:center; flex-wrap:wrap; gap:36px; margin-top:20px; }
+.results .r { width:min(230px,80vw); text-align:center; }
+.poster { position:relative; width:100%; aspect-ratio:300/424; background:#111 center/cover no-repeat; border:.75px solid #fff; }
+.poster .badges { position:absolute; left:0; bottom:0; display:flex; }
+.poster .badges span { width:26px; height:26px; display:flex; align-items:center; justify-content:center; }
+.poster .badges svg { width:16px; height:16px; }
+
+/* talent */
+.tabs { display:flex; gap:8px; margin:6px 0 12px; }
+.shop { display:flex; gap:14px; align-items:stretch; min-height:430px; }
+.shop .list { width:150px; flex:none; max-height:520px; overflow-y:auto; }
+.shop .detail { flex:1; min-width:0; border:.75px solid #fff; padding:12px; display:flex; flex-direction:column; gap:10px; }
+.shop .films { width:min(440px,38%); flex:none; max-height:560px; overflow-y:auto; border-left:.75px solid #333; padding-left:12px; }
+.item { cursor:pointer; border:.75px solid #fff; border-radius:3em; padding:2px; display:flex; align-items:center; gap:8px; font-size:.78em; margin-bottom:8px; }
+.item.sel { background:#fff; color:#000; }
+.item .av { width:34px; height:34px; border-radius:50%; flex:none; background:#222; border:.75px solid #888; overflow:hidden; }
+.item .av img { width:100%; height:100%; display:block; }
+.item .nm { flex:1; min-width:0; } .item .gl { display:flex; gap:3px; margin-top:2px; } .item .gl svg { width:12px; height:12px; }
+.item.sel .gl svg { filter:invert(1); } .item.gone { opacity:.35; }
+.who { display:flex; gap:14px; align-items:center; }
+.who .big { width:96px; height:96px; border-radius:50%; overflow:hidden; border:.75px solid #888; flex:none; }
+.who .big img { width:100%; height:100%; }
+.who .big .nm2 { font-family:HerbusBold, Righteous, sans-serif; }
+.stat { font-size:.78em; color:#ddd; line-height:1.7; }
+.stat svg { width:14px; height:14px; vertical-align:middle; margin-right:3px; }
+.conf { display:inline-block; width:110px; height:11px; vertical-align:middle; position:relative; background:linear-gradient(90deg,#0068ff,#b1b1b1 50%,#ff2500); }
+.conf i { position:absolute; top:2px; height:7px; background:linear-gradient(90deg,transparent 1%,#fff 25%,#fff 75%,transparent); }
+.chat { flex:1; overflow-y:auto; font-size:.8em; display:flex; flex-direction:column; gap:6px; padding:4px 2px; max-height:230px; }
+.chat .me, .chat .them { display:inline-block; padding:5px 14px; border-radius:1em; max-width:70%; }
+.chat .me { background:#fff; color:#000; align-self:flex-end; } .chat .them { background:#808080; align-self:flex-start; }
+.offer { border:1.5px solid grey; border-radius:3em; padding:10px 16px; font-size:.8em; display:flex; flex-wrap:wrap; gap:6px 8px; align-items:center; }
+.offer input { width:60px; text-align:center; } .offer button.go2 { background:#fff; color:#000; font-weight:700; }
+.offer button.go2:disabled { background:#444; color:#999; }
+.film { border:1.5px solid #fff; padding:8px 10px; margin-bottom:14px; }
+.film.sel { box-shadow:0 0 0 2px #fff inset; }
+.film .t { font-family:HerbusBold, Righteous, sans-serif; font-size:1.5em; letter-spacing:2px; }
+.film .eq { margin:6px 0; }
+.film .stats { font-size:.76em; margin:4px 0; display:flex; gap:8px; align-items:center; }
+.film .chipsrow { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+.tag { border:.75px solid #fff; border-radius:2em; padding:2px 10px; font-size:.72em; cursor:pointer; }
+.tag.empty { border-color:#666; color:#999; } .tag.sel { background:#fff; color:#000; }
+.meter { position:relative; height:17px; background:linear-gradient(90deg,#0068ff,#b1b1b1 50%,#ff2500); margin:4px 0; overflow:hidden; }
+.meter .rel { position:absolute; height:50%; top:4px; background:linear-gradient(90deg,transparent 1%,#fff 25%,#fff 75%,transparent); }
+.meter .mk { position:absolute; top:0; width:17px; height:17px; transform:translateX(-50%); }
+.meter .mk svg { width:17px; height:17px; display:block; }
+.meter .bz { position:absolute; top:-1px; transform:translateX(-50%); font-size:12px; }
+
+/* assembly */
+.asm { display:flex; gap:14px; }
+.asm .bk { width:30%; } .asm .rl { width:30%; text-align:right; } .asm .mid { flex:1; }
+.asm h4 { font-size:1.3em; color:#fff; text-shadow:none; margin:6px 0 10px; }
+.bkrow { display:flex; align-items:center; gap:8px; font-size:.82em; padding:4px 0; cursor:pointer; }
+.bkrow.sel { text-decoration:underline; }
+.bkrow .tg { width:20px; height:20px; display:flex; align-items:center; justify-content:center; }
+.bkrow .tg svg { width:12px; height:12px; }
+.mk-opt { display:flex; align-items:center; gap:8px; margin:6px 0; font-size:.8em; }
+.mk-opt .pill { min-width:70px; text-align:center; font-size:1em; }
+.relbox { display:flex; gap:20px; border:.75px solid #fff; padding:12px; margin-top:12px; align-items:center; }
+.relbox .l { flex:1; min-width:0; } .relbox .mkt { width:160px; } .relbox .rb { margin-left:auto; }
+.picker { margin-top:8px; border:.75px solid #888; padding:6px; font-size:.75em; max-height:150px; overflow-y:auto; }
+.picker div { padding:3px 6px; cursor:pointer; } .picker div:hover { background:#fff; color:#000; }
+
+/* preview / season */
+.cols { display:flex; justify-content:space-evenly; gap:6px; margin-top:24px; flex-wrap:nowrap; }
+.cols .col { flex:1; min-width:100px; max-width:160px; text-align:center; }
+.cols .gl { font-size:.78em; margin-bottom:10px; } .cols .gl svg { width:22px; height:22px; display:block; margin:0 auto 4px; }
+.cols .pv { border:.75px solid #fff; margin-bottom:8px; font-size:.82em; display:flex; align-items:center; text-align:left; }
+.cols .pv .tm { width:22px; height:100%; min-height:38px; display:flex; align-items:center; justify-content:center; flex:none; }
+.cols .pv .tm svg { width:13px; height:13px; }
+.cols .pv .tt { font-family:HerbusBold, Righteous, sans-serif; padding:4px 6px; font-size:1.05em; letter-spacing:1px; line-height:1.1; }
+.ringwrap { position:relative; width:min(860px,100%); height:520px; margin:0 auto; }
+.ringwrap canvas { position:absolute; inset:0; width:100%; height:100%; }
+.node { position:absolute; transform:translate(-50%,-50%); text-align:center; font-size:15px; line-height:1.15; pointer-events:none; white-space:nowrap; text-shadow:0 0 6px #000, 0 0 3px #000; }
+.node .nt { font-size:1em; letter-spacing:.5px; max-width:230px; overflow:hidden; text-overflow:ellipsis; }
+.node svg.g { width:20px; height:20px; vertical-align:middle; margin-right:4px; }
+.node.dead { color:#7a7a7a; }
+.side { position:absolute; left:0; top:20px; width:230px; }
+.week { font-size:1.15em; } .wbar { background:#fff; height:34px; margin:6px 0 14px; position:relative; }
+.wbar i { position:absolute; right:0; top:0; bottom:0; background:#000; border-left:0; }
+.wbar svg { position:absolute; right:6px; top:6px; width:22px; height:22px; fill:#000; }
+.headline { font-family:HerbusBold, Righteous, sans-serif; font-size:1.7em; line-height:1.3; letter-spacing:3px; margin:10px 0; text-transform:uppercase; }
+.blurb { font-size:.78em; line-height:1.45; max-width:200px; }
+
+/* game over */
+.over { text-align:center; }
+.over h1 { font-size:2.4em; margin:8px 0; }
+.over .cols2 { display:flex; gap:30px; margin-top:20px; text-align:left; align-items:flex-start; flex-wrap:wrap; }
+.over .logbox { flex:1 1 560px; min-width:0; } .over .award { width:230px; text-align:center; margin:0 auto; }
+.log { border:.75px solid #fff; max-height:420px; overflow-y:auto; font-size:.8em; }
+.log .row { display:flex; justify-content:space-between; gap:12px; padding:9px 10px; border-bottom:.75px solid #fff; }
+.log .row:last-child { border-bottom:0; } .log .pos { color:#3dca3d; } .log .neg { color:#fff; }
+.award h2 { font-size:1.5em; margin:6px 0 10px; }
+.award .sy { font-size:.74em; text-align:left; margin-top:8px; line-height:1.4; }
+.toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#fff; color:#000; padding:8px 18px; border-radius:2em; font-size:.8em; z-index:30; }
+@media (max-width: 900px) {
+  .grid { grid-template-columns:1fr 1fr; } .shop { flex-direction:column; } .shop .films, .shop .list { width:100%; }
+  .asm { flex-direction:column; } .asm .bk, .asm .rl { width:100%; text-align:left; } .head { flex-direction:column; align-items:center; } .spacer { display:none; }
+  .side { position:static; width:auto; text-align:center; } .blurb { margin:auto; }
+}
+@media (max-width: 560px) { .grid { grid-template-columns:1fr; } .cols { flex-wrap:wrap; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="bar"><div>SOLO / HOLLYWOOD</div><div class="logo" id="logo"></div><div><span class="link" id="again-top">RESTART</span><a href="#" id="timers-top"></a></div></div>
+  <div id="stage"></div>
+</div>
+<script src="scripts-data.js"></script>
+<script src="data.js"></script>
+<script src="engine.js"></script>
+<script src="bots.js"></script>
+<script>
+(function () {
+  const D = HollywoodData, H = Hollywood, B = HollywoodBots;
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const m$ = n => (n < 0 ? '$-' : '$') + Math.abs(Math.round(n * 10) / 10) + 'M';   // the original writes "$-100M"
+  const teamOf = i => D.TEAMS[i];
+
+  // ── glyphs: the 8 genres and the team shapes (the original used images; these are redrawn) ───────────
+  const GLYPH = {
+    'cyberpunk':     '<circle cx="12" cy="12" r="10"/><rect x="3" y="9" width="18" height="5.5" rx="2.5" fill="#000"/><rect x="11" y="9" width="2" height="4" fill="currentColor"/>',
+    'hard sci-fi':   '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3.6" fill="#000"/><circle cx="12" cy="12" r="1.3"/>',
+    'time travel':   '<path d="M3 3h18L12 12l9 9H3l9-9z"/>',
+    'utopia':        '<path d="M2.5 11a9.5 9.5 0 0 0 19 0z"/><circle cx="8" cy="6.5" r="1.7"/><circle cx="16" cy="6.5" r="1.7"/>',
+    'space opera':   '<rect x="4" y="3" width="3.6" height="13" rx="1.8"/><rect x="10.2" y="3" width="3.6" height="13" rx="1.8"/><rect x="16.4" y="3" width="3.6" height="13" rx="1.8"/><path d="M4 14a8 8 0 0 0 16 0v4a8 5 0 0 1-16 0z"/>',
+    'first contact': '<path d="M12 2C18 2 21 6 21 10c0 5-4 10-9 12-5-2-9-7-9-12 0-4 3-8 9-8z"/><ellipse cx="8" cy="10.5" rx="2.6" ry="3.6" fill="#000" transform="rotate(25 8 10.5)"/><ellipse cx="16" cy="10.5" rx="2.6" ry="3.6" fill="#000" transform="rotate(-25 16 10.5)"/>',
+    'robots':        '<rect x="3" y="6" width="18" height="15" rx="3"/><rect x="7" y="10" width="3" height="3.4" fill="#000"/><rect x="14" y="10" width="3" height="3.4" fill="#000"/><rect x="8" y="16.5" width="8" height="1.8" fill="#000"/><rect x="11" y="2" width="2" height="4"/>',
+    'dystopia':      '<path d="M16 3a9.5 9.5 0 1 0 5 15 8 8 0 0 1-5-15z"/>',
+  };
+  const TEAMGLYPH = {
+    pac: '<path d="M12 2a10 10 0 1 0 10 10L12 12z"/>', mountains: '<path d="M1 20L8 7l4 7 3-4 8 10z"/>', peak: '<path d="M12 3l9 17H3z"/>',
+    tri: '<path d="M12 3l9 17h-5l-4-8-4 8H3z"/>', funnel: '<path d="M2 4h20L14 14v7h-4v-7z"/>', slab: '<path d="M6 5h16l-4 14H2z"/>',
+    ring: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4" fill="#000"/>', drop: '<path d="M12 2C17 9 19 12 19 15a7 7 0 0 1-14 0c0-3 2-6 7-13z"/>',
+  };
+  const glyph = (g, color) => '<svg class="g" viewBox="0 0 24 24" fill="' + (color || '#fff') + '" style="color:#000">' + (GLYPH[g] || '') + '</svg>';
+  const tglyph = (i, fill) => '<svg viewBox="0 0 24 24" fill="' + (fill || '#000') + '">' + TEAMGLYPH[teamOf(i).icon] + '</svg>';
+  const HEX = '<svg class="hex" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l8.5 5v10L12 22l-8.5-5V7z"/></svg>';
+  const BOLT = '<span style="font-size:.95em">&#x26A1;&#xFE0E;</span>';
+  const LOGO = '<svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l6 8H6zM12 12l6 8H6z"/></svg>';
+  $('#logo').innerHTML = LOGO;
+
+  // avatars for the talent: abstract, deterministic, greyscale
+  function hash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  const avCache = {};
+  function avatar(name) {
+    if (avCache[name]) return avCache[name];
+    let h = hash(name), out = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#111"/>';
+    const r = () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h ^= h >>> 13; return (h >>> 0) / 4294967296; };
+    for (let i = 0; i < 7; i++) out += '<circle cx="' + (r() * 100).toFixed(0) + '" cy="' + (r() * 100).toFixed(0) + '" r="' + (10 + r() * 40).toFixed(0) + '" fill="none" stroke="rgba(255,255,255,' + (0.15 + r() * 0.6).toFixed(2) + ')" stroke-width="' + (1 + r() * 4).toFixed(1) + '"/>';
+    out += '<circle cx="50" cy="38" r="15" fill="#fff"/><path d="M20 90q30-48 60 0z" fill="#fff"/></svg>';
+    return (avCache[name] = 'data:image/svg+xml,' + encodeURIComponent(out));
+  }
+  const GENRE_HUE = { 'cyberpunk': 300, 'hard sci-fi': 200, 'time travel': 40, 'utopia': 130, 'space opera': 260, 'first contact': 160, 'robots': 20, 'dystopia': 350 };
+  function posterUrl(sc) {
+    if (sc.poster) return 'assets/posters/' + encodeURI(sc.img);
+    const hue = GENRE_HUE[sc.genre] || 0;
+    const words = sc.title.toUpperCase().split(' '); let lines = [], cur = '';
+    words.forEach(w => { if ((cur + ' ' + w).trim().length > 11) { lines.push(cur); cur = w; } else cur = (cur + ' ' + w).trim(); }); lines.push(cur);
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 424"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(' + hue + ',70%,22%)"/><stop offset="1" stop-color="hsl(' + ((hue + 60) % 360) + ',80%,8%)"/></linearGradient></defs><rect width="300" height="424" fill="url(#g)"/><circle cx="220" cy="120" r="70" fill="hsl(' + hue + ',80%,55%)" opacity=".35"/>' +
+      lines.map((l, i) => '<text x="18" y="' + (250 + i * 38) + '" font-family="Righteous,Arial" font-size="32" fill="#fff">' + esc(l) + '</text>').join('') + '</svg>';
+    return 'data:image/svg+xml,' + encodeURIComponent(svg);
+  }
+
+  // ── the game ───────────────────────────────────────────────────────────────
+  const ME = 0;
+  const SECS = { mystery: 45, scottish: 80, shopping: 120, assembly: 70, preview: 6 };
+  let S = null;                                   // the true state; the screen only ever shows H.view(S, ME)
+  let cfgUI = { teams: 4, timers: true };
+  let ui = {};
+  let timer = null;                               // { end, total, label }
+  let hold = null;                                // a screen shown a little longer: { until, season, week, events }
+  let toastEl = null;
+
+  function newGame() {
+    const fixed = parseInt(new URLSearchParams(location.search).get('seed'), 10);      // ?seed=N replays the same deal
+    S = H.init({ teams: cfgUI.teams, mysteryCount: Math.max(3, cfgUI.teams), scottishCount: cfgUI.teams * 5, bids: 12 }, { seed: Number.isInteger(fixed) ? fixed >>> 0 : (Math.random() * 4294967295) >>> 0, humans: [ME] });
+    ui = { tab: 'directors', dir: null, film: null, pick: null, err: '', typed: {} };
+    timer = null; hold = null;
+    render();
+  }
+  const V = () => H.view(S, ME);
+
+  function toast(msg) {
+    if (toastEl) toastEl.remove();
+    toastEl = document.createElement('div'); toastEl.className = 'toast'; toastEl.textContent = msg; document.body.appendChild(toastEl);
+    setTimeout(() => { if (toastEl) { toastEl.remove(); toastEl = null; } }, 2600);
+  }
+  function act(action, quiet) {
+    try { S = H.act(S, ME, action); ui.err = ''; render(); return true; }
+    catch (e) { ui.err = e.message; if (!quiet) toast(e.message); render(); return false; }
+  }
+
+  function enter(phase) {                                 // called whenever a phase begins
+    const k = H.isAssembly(phase) ? 'assembly' : H.isPreview(phase) ? 'preview' : phase;
+    timer = cfgUI.timers && SECS[k] ? { end: Date.now() + SECS[k] * 1000, total: SECS[k] * 1000, label: D.PHASE_LABEL[phase] } : null;
+    if (phase === 'shopping') { ui.tab = 'directors'; ui.dir = null; ui.film = null; }
+    if (H.isAssembly(phase)) { ui.film = null; ui.pick = null; }
+  }
+  function go() {                                          // finish the phase: bots catch up, then the engine moves on
+    S = B.run(S);
+    const before = S.phase;
+    S = H.advance(S);
+    if (H.isRelease(before)) {
+      hold = { until: Date.now() + (window.__hollywoodFast ? (typeof window.__hollywoodFast === 'number' ? window.__hollywoodFast : 80) : 3600), season: before, week: S.weekend, events: S.events, phase: before, last: S.phase !== before };
+    }
+    enter(S.phase); render();
+  }
+  function tick() {
+    if (!S) return;
+    const now = Date.now();
+    if (hold) {                                           // the last weekend stays up a moment, then the next screen
+      if (now < hold.until) { renderTimerOnly(); return; }
+      hold = null;
+      if (H.isRelease(S.phase)) go(); else render();       // straight into the next weekend, no empty frame between
+      return;
+    }
+    if (S.phase === 'welcome' || S.phase === 'gameOver') return;
+    if (H.isRelease(S.phase)) { go(); return; }           // run the next weekend
+    // bots act a little at a time so auctions feel alive
+    if (S.phase === 'scottish' || S.phase === 'mystery') {
+      let moved = false;
+      S.teams.forEach(t => { if (!t.human) { const a = B.next(S, t.id); if (a) { try { S = H.act(S, t.id, a); if (a.type !== 'ready') moved = true; } catch (e) { /* skip */ } } } });
+      if (moved) render();
+    }
+    if (timer && now >= timer.end) { go(); return; }
+    renderTimerOnly();
+  }
+  setInterval(tick, 600);
+  setInterval(() => { if (timer) renderTimerOnly(); }, 250);
+
+  // ── screens ────────────────────────────────────────────────────────────────
+  function seasonsTable(v) {
+    const cur = v.season;
+    return '<table class="seasons"><tr><th></th><th>BOX OFFICE</th><th>WEEKS</th></tr>' +
+      D.SEASONS.map(s => '<tr class="' + (cur === s && H.isRelease(v.phase) ? 'now' : '') + '"><td>' + s.toUpperCase() + '</td><td>' + m$(v.config.pools[s]) + '</td><td>' + v.config.weeks[s] + '</td></tr>').join('') + '</table>';
+  }
+  function chips(v) {
+    const st = {}; H.standings(v).forEach(x => { st[x.team] = x.profit; });
+    return '<div class="chips">' + v.teams.slice().sort((a, b) => st[b.id] - st[a.id]).map(t =>
+      '<span class="chip' + (t.id === ME ? ' me' : '') + '" style="background:' + teamOf(t.id).hex + '">' + tglyph(t.id) + m$(st[t.id]) + '</span>').join('') + '</div>';
+  }
+  function ringHtml(label, sub, frac) {
+    const R = 52, C = 2 * Math.PI * R;
+    return '<div class="ring" id="ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="' + R + '" fill="none" stroke="#fff" stroke-width="1" stroke-dasharray="' + (C * Math.max(0, Math.min(1, frac))).toFixed(1) + ' ' + C.toFixed(1) + '" transform="rotate(-90 60 60)"/></svg>' +
+      '<div class="txt"><div>' + esc(label) + '</div><div>' + esc(sub) + '</div></div></div>';
+  }
+  function timerRing(v) {
+    const label = hold ? D.PHASE_LABEL[hold.phase] : D.PHASE_LABEL[v.phase];
+    if (!timer) return ringHtml(label, '', 1);
+    const left = Math.max(0, timer.end - Date.now());
+    return ringHtml(label, Math.ceil(left / 1000) + 's', left / timer.total);
+  }
+  function header(v) {
+    return '<div class="head"><div>' + seasonsTable(v) + '</div><div style="flex:1">' + timerRing(v) + '</div><div class="spacer"></div></div>';
+  }
+  function renderTimerOnly() {
+    const r = $('#ring'); if (!r || !S) return;
+    const v = V(); const html = timerRing(v);
+    const tmp = document.createElement('div'); tmp.innerHTML = html; r.replaceWith(tmp.firstChild);
+  }
+
+  function render() {
+    if (!S) return;
+    const v = V();
+    const active = document.activeElement;
+    const keep = active && active.dataset && active.dataset.keep ? { k: active.dataset.keep, val: active.value, pos: active.selectionStart } : null;
+    const screens = { welcome, mystery, mysteryResults, scottish, shopping, gameOver };
+    let html;
+    if (hold) html = seasonRing(v);
+    else if (screens[v.phase]) html = screens[v.phase](v);
+    else if (H.isAssembly(v.phase)) html = assembly(v);
+    else if (H.isPreview(v.phase)) html = preview(v);
+    else html = seasonRing(v);
+    $('#stage').innerHTML = html;
+    bind(v);
+    if (keep) { const el = document.querySelector('[data-keep="' + keep.k + '"]'); if (el) { el.value = keep.val; el.focus(); try { el.setSelectionRange(keep.pos, keep.pos); } catch (e) { /* number inputs */ } } }
+    if (document.getElementById('ringwrap')) drawRing();
+  }
+
+  function welcome() {
+    return '<div class="flare" style="left:8%;top:-60px;width:260px;height:260px"></div><div class="flare" style="right:6%;top:-120px;width:420px;height:420px;animation-delay:1.3s"></div><div class="flare" style="left:48%;top:30%;width:300px;height:300px;animation-delay:2.4s"></div>' +
+      '<div class="welcome"><img class="logo" src="../../../shared/covers/hollywood-cover.webp" alt="" onerror="this.outerHTML=\'<h1 class=title-font style=font-size:3.4em>HOLLYWOOD</h1>\'">' +
+      '<p>Buy scripts. Hire talent. Release in Spring, Summer and Holiday. Biggest profit wins.</p>' +
+      '<p>YOU ARE <b style="color:' + teamOf(ME).hex + '">' + teamOf(ME).name.toUpperCase() + '</b>.</p>' +
+      '<div class="row">STUDIOS ' + [3, 4, 5, 6].map(n => '<span class="pill' + (cfgUI.teams === n ? ' on' : '') + '" data-teams="' + n + '">' + n + '</span>').join('') + '</div>' +
+      '<div class="row"><span class="pill' + (cfgUI.timers ? ' on' : '') + '" id="timers">TIMERS ' + (cfgUI.timers ? 'ON' : 'OFF') + '</span></div>' +
+      '<button class="go" id="start">START</button></div>';
+  }
+
+  function bidsLeft(v) { return '<div class="remaining">BIDS REMAINING: ' + v.teams[ME].bids + '</div>'; }
+  function head2(v) { return header(v) + chips(v) + '<div class="note' + (ui.err ? ' err' : '') + '">' + esc(ui.err || '') + '</div>'; }
+
+  function mystery(v) {
+    const mine = v.mystery.bids[ME] || {};
+    return head2(v) + '<div class="center" style="font-size:.85em;color:#cfcfcf">Sealed bids on scripts you cannot see. Highest bid wins and pays its own bid. Each bid spends one of your ' + v.config.bids + ' bids; skipping saves them for the open auction.</div>' +
+      '<div class="myst">' + v.scripts.filter(x => x.pool === 'mystery').map(sc =>
+        '<div class="m"><div class="title-font" style="font-size:1.1em">' + esc(sc.title.toUpperCase()) + '</div><div class="meta" style="margin:8px 0">' + glyph(sc.genre) + ' ' + esc(sc.genre.toUpperCase()) + '</div>' +
+        '<div class="q">?</div><div style="font-size:.8em;color:#bbb">' + HEX + ' ?.? &nbsp; ' + BOLT + ' ?.?</div>' +
+        '<div style="margin-top:12px"><input data-keep="my-' + sc.id + '" data-mybid="' + sc.id + '" type="number" min="1" max="' + v.config.maxBid + '" placeholder="TYPE BID" value="' + (mine[sc.id] != null ? mine[sc.id] : '') + '" style="width:120px;text-align:center"></div>' +
+        '<div class="hint">' + (mine[sc.id] != null ? 'your sealed bid: ' + m$(mine[sc.id]) : '&nbsp;') + '</div></div>').join('') + '</div>' +
+      bidsLeft(v) + '<div class="center" style="margin-top:18px"><button id="ready" ' + (v.teams[ME].ready ? 'class="pill on"' : '') + '>' + (v.teams[ME].ready ? 'READY ✓' : 'READY') + '</button></div>';
+  }
+
+  function mysteryResults(v) {
+    const won = v.events.length ? v.events : [];
+    const list = v.scripts.filter(x => x.pool === 'mystery');
+    return head2(v) + '<h3 class="center" style="font-size:1.6em">MYSTERY AUCTION RESULTS</h3><div class="results">' + list.map(sc => {
+      const owner = sc.team;
+      return '<div class="r"><div class="poster" style="background-image:url(\'' + posterUrl(sc) + '\')">' + (owner != null ? '<div class="badges"><span style="background:' + teamOf(owner).hex + '">' + tglyph(owner) + '</span></div>' : '') + '</div>' +
+        '<div class="title-font" style="margin:8px 0 2px">' + esc(sc.title) + '</div><div style="font-size:.78em;color:#ccc">' + glyph(sc.genre) + ' ' + esc(sc.genre) + ' &nbsp;' + HEX + ' ' + (sc.rating / 10).toFixed(1) + ' &nbsp;' + BOLT + ' ' + (sc.buzz / 10).toFixed(1) + '</div>' +
+        '<div style="margin-top:6px;font-size:.85em">' + (owner != null ? '<b style="color:' + teamOf(owner).hex + '">' + esc(v.teams[owner].name) + '</b> won for ' + m$(sc.mysteryBid) : 'no bids: moves to the open auction') + '</div></div>';
+    }).join('') + '</div><div class="center" style="margin-top:26px"><button class="go" id="next">CONTINUE</button></div>';
+  }
+
+  function equityBar(sc, v) {
+    const ranked = v.phase === 'scottish' && sc.team == null ? H.rankedBids(v, sc.id) : null;
+    let colors = [];
+    if (sc.team != null) colors = sc.partner != null ? [sc.team, sc.partner] : [sc.team];
+    else if (ranked && ranked.length) colors = ranked.slice(0, 2).map(b => b.team);
+    return '<div class="eq">' + Array.from({ length: 10 }, (_, i) => {
+      const c = colors.length === 0 ? null : colors.length === 1 ? colors[0] : (i < 5 ? colors[0] : colors[1]);
+      return '<i style="' + (c != null ? 'background:' + teamOf(c).hex + ';border-color:' + teamOf(c).hex : '') + '"></i>';
+    }).join('') + '</div>';
+  }
+  function bidCells(sc, v) {
+    const ranked = H.rankedBids(v, sc.id).slice(0, 3);
+    if (!ranked.length) return '<div class="cell rest" style="min-height:58px"></div>';
+    return ranked.map((b, i) => '<div class="cell ' + (i === 0 ? 'lead' : '') + '" style="background:' + teamOf(b.team).hex + '">' + tglyph(b.team) + m$(b.amt) + '</div>').join('');
+  }
+  function scriptCard(sc, v, bidding) {
+    const top = bidding ? H.rankedBids(v, sc.id)[0] : null;
+    const lead = top ? teamOf(top.team).hex : '#fff';
+    const winning = top && top.team === ME;
+    const dim = bidding && !winning && top;
+    return '<div class="card ' + (dim ? 'out' : '') + '" style="--lead:' + lead + '"><div class="line"></div><div class="box"><div class="bids">' + bidCells(sc, v) + '</div><div class="main">' +
+      '<div class="t">' + esc(sc.title.toUpperCase()) + '</div><div class="meta">' + glyph(sc.genre) + ' ' + esc(sc.genre.toUpperCase()) + ' &nbsp;' + HEX + ' ' + (sc.rating / 10).toFixed(1) + ' &nbsp;' + BOLT + ' ' + (sc.buzz / 10).toFixed(1) + '</div>' + equityBar(sc, v) + '</div></div>' +
+      (bidding ? '<input class="bid" data-keep="bid-' + sc.id + '" data-bid="' + sc.id + '" type="number" min="1" placeholder="TYPE BID"><div class="hint">' + (winning ? 'you lead at ' + m$(top.amt) : top ? 'beat ' + m$(top.amt) + ' to take the lead' : '&nbsp;') + '</div>' : '') + '</div>';
+  }
+  function scottish(v) {
+    const open = v.scripts.filter(x => x.team == null && (x.pool === 'scottish' || x.unsoldMystery));
+    return head2(v) + '<div class="center" style="font-size:.85em;color:#cfcfcf">Open bidding. Top bid owns the script and pays it; second place becomes a silent partner at no cost. Every bid must beat the last and spends one bid.</div>' +
+      '<div class="grid">' + open.map(sc => scriptCard(sc, v, true)).join('') + '</div>' + bidsLeft(v) +
+      '<div class="center" style="margin-top:18px"><button id="ready">' + (v.teams[ME].ready ? 'READY ✓' : 'READY') + '</button></div>';
+  }
+
+  // talent
+  function mine(v) { return v.scripts.filter(x => x.team === ME); }
+  function meter(sc, v) {
+    const raw = H.ratingOf(v, sc, true), shown = Math.max(0, Math.min(100, raw));
+    const dir = H.directorOf(v, sc);
+    const relW = dir ? Math.round((100 - dir.conf) * 0.8) + 8 : 60;
+    return '<div class="meter"><div class="rel" style="left:' + Math.max(0, Math.min(100 - relW, shown - relW / 2)) + '%;width:' + relW + '%"></div>' +
+      '<div class="mk" style="left:' + shown + '%"><svg viewBox="0 0 24 24" fill="#000"><path d="M12 2l8.5 5v10L12 22l-8.5-5V7z"/></svg></div><div class="bz" style="left:' + Math.max(2, Math.min(98, sc.buzz)) + '%">' + BOLT + '</div></div>';
+  }
+  function filmCard(sc, v, extra) {
+    const cast = H.castOf(v, sc), crew = H.crewOf(v, sc), dir = H.directorOf(v, sc);
+    const raw = H.ratingOf(v, sc, true);
+    return '<div class="film ' + (ui.film === sc.id ? 'sel' : '') + '" data-film="' + sc.id + '"><div class="t">' + esc(sc.title.toUpperCase()) + '</div>' + equityBar(sc, v) +
+      '<div class="stats">' + glyph(sc.genre) + esc(sc.genre.toUpperCase()) + ' ' + HEX + ' ' + (raw / 10).toFixed(1) + ' ' + BOLT + ' ' + (sc.buzz / 10).toFixed(1) + '</div>' + meter(sc, v) +
+      '<div class="chipsrow"><span class="tag ' + (dir ? '' : 'empty') + '">' + (dir ? 'DIR ' + esc(dir.name) + (sc.director.equity ? ' +' + sc.director.equity / 10 + 'sh' : '') : 'NO DIRECTOR') + '</span>' +
+      '<span class="tag ' + (cast ? '' : 'empty') + '" data-assign="cast" data-sid="' + sc.id + '">' + (cast ? 'CAST ' + esc(cast.name) : 'STUDIO CAST') + '</span>' +
+      '<span class="tag ' + (crew ? '' : 'empty') + '" data-assign="crew" data-sid="' + sc.id + '">' + (crew ? 'CREW ' + esc(crew.name) : 'STUDIO CREW') + '</span></div>' + (extra || '') + '</div>';
+  }
+  function glyphRow(list) { return '<span class="gl">' + list.map(g => glyph(g)).join('') + '</span>'; }
+
+  function shopping(v) {
+    const owned = mine(v);
+    const tab = ui.tab;
+    const tabs = '<div class="tabs">' + ['directors', 'casts', 'crews'].map(t => '<span class="pill' + (tab === t ? ' on' : '') + '" data-tab="' + t + '">' + t.toUpperCase() + '</span>').join('') + '</div>';
+    let list = '', detail = '';
+    if (tab === 'directors') {
+      list = D.DIRECTORS.map(d => '<div class="item ' + (ui.dir === d.id ? 'sel' : '') + '" data-dir="' + d.id + '"><div class="av"><img src="' + avatar(d.name) + '" alt=""></div><div class="nm">' + esc(d.name.toUpperCase()) + '<div class="gl">' + d.genres.map(g => glyph(g)).join('') + '</div></div></div>').join('');
+      detail = directorDetail(v, owned);
+    } else {
+      const roster = tab === 'casts' ? D.CAST : D.CREW;
+      const owners = tab === 'casts' ? v.castTeam : v.crewTeam;
+      list = roster.map(c => '<div class="item ' + (ui.dir === c.id ? 'sel' : '') + (owners[c.id] != null ? ' gone' : '') + '" data-dir="' + c.id + '"><div class="av"><img src="' + avatar(c.name) + '" alt=""></div><div class="nm">' + esc(c.name.toUpperCase()) + '<div style="font-size:.9em;opacity:.8">' + m$(c.price) + '</div></div></div>').join('');
+      detail = talentDetail(v, owned, tab);
+    }
+    const films = owned.length ? owned.map(sc => filmCard(sc, v)).join('') : '<div style="font-size:.85em;color:#ccc">You own no scripts. You can still wait out the seasons with $0M.</div>';
+    return head2(v) + tabs +'<div class="shop"><div class="list">' + list + '</div><div class="detail">' + detail + '</div><div class="films"><div class="center" style="margin-bottom:8px;font-size:.8em;color:#ccc">YOUR FILMS</div>' + films + '</div></div>' +
+      '<div class="center" style="margin-top:20px"><button id="ready">' + (v.teams[ME].ready ? 'READY ✓' : 'READY') + '</button></div>';
+  }
+  function directorDetail(v, owned) {
+    const d = D.DIRECTORS.find(x => x.id === ui.dir);
+    if (!d) return '<div style="margin:auto;color:#ccc;font-size:.85em">Pick a director.</div>';
+    const key = ME + '|' + d.id;
+    const slot = v.directors.find(x => x.id === d.id);
+    const free = owned.filter(sc => !sc.director);
+    const sel = ui.offerFilm && owned.find(x => x.id === ui.offerFilm) ? ui.offerFilm : ((free[0] || owned[0]) && (free[0] || owned[0]).id);
+    const chat = sel ? (v.negotiations[key + '|' + sel] || []) : [];
+    const lastCounter = chat.length && chat[chat.length - 1].type === 'counter' ? chat[chat.length - 1] : null;
+    const rel = Math.round((100 - d.conf) * 0.8) + 8;
+    const sc = sel ? v.scripts.find(x => x.id === sel) : null;
+    return '<div class="who"><div class="big"><img src="' + avatar(d.name) + '" alt=""></div><div><div class="title-font" style="font-size:1.6em">' + esc(d.name.toUpperCase()) + '</div>' +
+      '<div class="stat">PREFERRED GENRES ' + d.genres.map(g => glyph(g)).join('') + '<br>CONFIDENCE <span class="conf"><i style="left:' + Math.max(0, d.conf - rel / 2) + '%;width:' + rel + '%"></i></span> &nbsp;' + (slot.slotsLeft + ' of ' + v.config.directorSlots + ' films free') + '</div></div></div>' +
+      '<div class="chat" id="chat">' + (chat.length ? chat.map(c => '<div class="' + (c.from === 'you' ? 'me' : 'them') + '">' + (c.from === 'you' ? (c.type === 'accept' ? 'Deal: ' : 'Will you direct for ') + m$(c.amt) + (c.equity ? ' and ' + c.equity / 10 + ' share' + (c.equity === 10 ? '' : 's') : '') + (c.type === 'accept' ? '' : '?') : esc(c.text || c.type)) + '</div>').join('') : '<div style="color:#999;text-align:center;margin:auto">NO OFFERS YET</div>') + '</div>' +
+      (sel ? '<div class="offer">Will you direct <select data-keep="ofilm" id="ofilm">' + owned.map(f => '<option value="' + f.id + '"' + (f.id === sel ? ' selected' : '') + '>' + esc(f.title) + (f.director ? ' (signed)' : '') + '</option>').join('') + '</select> for $<input id="oamt" data-keep="oamt" type="number" min="1" max="999" placeholder="AMT" value="' + (ui.oamt || '') + '">M and <select id="oeq" data-keep="oeq">' + Array.from({ length: v.config.maxShares + 1 }, (_, i) => '<option value="' + i * 10 + '"' + (String(ui.oeq || 0) === String(i * 10) ? ' selected' : '') + '>' + i + '</option>').join('') + '</select> shares?' +
+        '<button class="go2" id="offer" ' + (sc && sc.director ? 'disabled' : '') + '>OFFER</button>' + (lastCounter ? '<button id="acceptc">ACCEPT ' + m$(lastCounter.amt) + '</button>' : '') + '</div>' +
+        '<div class="stat">' + (sc ? 'Shares are valued at the film\'s rating: ' + (sc.rating / 10).toFixed(1) + ' → 1 share ≈ ' + m$(sc.rating / 10) + '. ' : '') + (d.genres.indexOf(sc.genre) >= 0 ? 'Loves this genre (+25 rating).' : 'Not their genre: costs more and adds nothing.') + '</div>' :
+        '<div class="stat">Every film you own has a director. ' + (owned.length ? '' : 'You own no films.') + '</div>');
+  }
+  function talentDetail(v, owned, tab) {
+    const roster = tab === 'casts' ? D.CAST : D.CREW;
+    const c = roster.find(x => x.id === ui.dir);
+    if (!c) return '<div style="margin:auto;color:#ccc;font-size:.85em">Pick ' + (tab === 'casts' ? 'a cast member' : 'a crew member') + '.</div>';
+    const owners = tab === 'casts' ? v.castTeam : v.crewTeam;
+    const taken = owners[c.id];
+    const mineTeam = v.teams[ME][tab === 'casts' ? 'cast' : 'crew'];
+    const onFilm = owned.find(sc => sc[tab === 'casts' ? 'cast' : 'crew'] === c.id);
+    let info = '<div class="stat">' + m$(c.price) + ' to hire. ';
+    if (tab === 'casts') info += 'Good in ' + c.goodGenres.map(g => glyph(g) + esc(g)).join(', ') + '; bad in ' + c.badGenres.map(g => glyph(g) + esc(g)).join(', ') + '.<br>A film in a good genre gains 25 rating, a bad genre loses 25; a studio-made cast loses 50. You may hold ' + v.config.maxCastPerScript + ' cast per film you own (' + mineTeam.length + '/' + v.config.maxCastPerScript * owned.length + ').';
+    else info += 'Crew rating +' + (c.rating / 10).toFixed(1) + ' (' + c.rating + ' points). A studio-made crew loses 50. One crew per film you own (' + mineTeam.length + '/' + owned.length + ').';
+    info += '</div>';
+    const buy = taken == null ? '<button id="hire">HIRE FOR ' + m$(c.price) + '</button>' : taken === ME ? '<span class="stat">Yours' + (onFilm ? ', on ' + esc(onFilm.title) : '') + '.</span>' : '<span class="stat">Hired by ' + esc(v.teams[taken].name) + '.</span>';
+    const assign = taken === ME ? '<div class="stat">Put them on: ' + owned.filter(sc => !sc.released).map(sc => '<span class="tag ' + (sc[tab === 'casts' ? 'cast' : 'crew'] === c.id ? 'sel' : '') + '" data-put="' + sc.id + '">' + esc(sc.title) + '</span>').join(' ') + '</div>' : '';
+    return '<div class="who"><div class="big"><img src="' + avatar(c.name) + '" alt=""></div><div><div class="title-font" style="font-size:1.6em">' + esc(c.name.toUpperCase()) + '</div>' + (c.fact ? '' : '<div class="stat" style="color:#888">(made up for this rebuild)</div>') + '</div></div>' + info + '<div>' + buy + '</div>' + assign;
+  }
+
+  function assembly(v) {
+    const season = H.seasonOf(v.phase);
+    const waiting = mine(v).filter(x => !x.released), releasing = mine(v).filter(x => x.released && x.season === season);
+    const sel = waiting.find(x => x.id === ui.film) || waiting[0];
+    if (sel) ui.film = sel.id;
+    const cast = sel && H.castOf(v, sel), crew = sel && H.crewOf(v, sel);
+    const lvl = ui.mk == null ? 1 : ui.mk;
+    const bk = waiting.map(sc => '<div class="bkrow ' + (sel && sel.id === sc.id ? 'sel' : '') + '" data-film="' + sc.id + '"><span class="tg" style="background:' + teamOf(ME).hex + '">' + tglyph(ME) + '</span>' + glyph(sc.genre) + esc(sc.title) + '</div>').join('') || '<div style="font-size:.8em;color:#ccc">There aren\'t any scripts in the backlog.</div>';
+    const rl = releasing.map(sc => '<div class="bkrow" style="justify-content:flex-end">' + esc(sc.title) + glyph(sc.genre) + '<span class="tg" style="background:' + teamOf(ME).hex + '">' + tglyph(ME) + '</span></div>').join('') || '<div style="font-size:.8em;color:#ccc">NO UPCOMING RELEASES.</div>';
+    const picker = ui.pick && sel ? '<div class="picker"><div data-set="">' + (ui.pick === 'cast' ? 'Studio cast (-50)' : 'Studio crew (-50)') + '</div>' + v.teams[ME][ui.pick].map(id => { const c = (ui.pick === 'cast' ? D.CAST : D.CREW).find(x => x.id === id); return '<div data-set="' + id + '">' + esc(c.name) + (ui.pick === 'cast' ? ' (' + (c.goodGenres.indexOf(sel.genre) >= 0 ? '+25' : c.badGenres.indexOf(sel.genre) >= 0 ? '-25' : '0') + ')' : ' (+' + c.rating + ')') + '</div>'; }).join('') + '</div>' : '';
+    const edit = sel ? '<div class="film" style="margin:0"><div class="t" style="font-size:2em">' + esc(sel.title.toUpperCase()) + '</div>' + equityBar(sel, v) +
+      '<div class="stats">' + glyph(sel.genre) + esc(sel.genre.toUpperCase()) + ' ' + HEX + ' ' + (H.ratingOf(v, sel, true) / 10).toFixed(1) + ' ' + BOLT + ' ' + (sel.buzz / 10).toFixed(1) + '</div>' + meter(sel, v) +
+      '<div class="relbox"><div class="l"><div style="display:flex;gap:8px;flex-wrap:wrap"><button disabled>' + esc(H.directorOf(v, sel) ? H.directorOf(v, sel).name.toUpperCase() : 'NO DIRECTOR') + '</button><button data-assign="cast" data-sid="' + sel.id + '">' + esc(cast ? cast.name.toUpperCase() : 'CAST') + '</button><button data-assign="crew" data-sid="' + sel.id + '">' + esc(crew ? crew.name.toUpperCase() : 'CREW') + '</button></div>' + picker + '</div>' +
+      '<div class="mkt"><div class="center" style="font-size:.85em">MARKETING</div>' + v.config.marketing.map((c, i) => '<div class="mk-opt">' + BOLT + ' ' + i + ' <span class="pill ' + (lvl === i ? 'on' : '') + '" data-mk="' + i + '">' + m$(c) + '</span></div>').join('') + '</div>' +
+      '<div class="rb"><button class="go" id="release">RELEASE</button></div></div></div>' : '<div class="center" style="margin-top:40px;color:#ccc;font-size:.9em">YOU HAVE NO UNRELEASED SCRIPTS.</div>';
+    return head2(v) + '<div class="asm"><div class="bk"><h4>BACKLOG</h4>' + bk + '</div><div class="mid">' + edit + '</div><div class="rl"><h4>RELEASING</h4>' + rl + '</div></div>' +
+      '<div class="center" style="margin-top:20px"><button id="ready">' + (v.teams[ME].ready ? 'READY ✓' : 'DONE') + '</button></div>';
+  }
+
+  function preview(v) {
+    const season = H.seasonOf(v.phase);
+    const films = v.scripts.filter(x => x.released && x.season === season);
+    return head2(v) + '<h3 class="center" style="font-size:1.6em">' + esc(D.PHASE_LABEL[v.phase].toUpperCase()) + '</h3>' +
+      (films.length ? '<div class="cols">' + D.GENRES.map(g => {
+        const list = films.filter(f => f.genre === g);
+        return '<div class="col"><div class="gl">' + glyph(g) + esc(g.toUpperCase()) + '</div>' + list.map(f => '<div class="pv"><span class="tm" style="background:' + teamOf(f.team).hex + '">' + tglyph(f.team) + '</span><span class="tt">' + esc(f.title.toUpperCase()) + '</span></div>').join('') + '</div>';
+      }).join('') + '</div>' : '<div class="center" style="margin-top:50px;color:#ccc">NO FILMS THIS SEASON</div>') +
+      '<div class="center" style="margin-top:28px"><button class="go" id="next">' + (timer ? 'CONTINUE' : 'OPEN THE SEASON') + '</button></div>';
+  }
+
+  // the season: the ring of films, cumulative takings, a dotted flow of money
+  function seasonRing(v) {
+    const season = hold ? hold.season : v.season;
+    const films = v.scripts.filter(x => x.released && x.season === season);
+    const weeks = v.config.weeks[season];
+    const done = hold ? hold.week : v.weekend;
+    const lead = films.slice().sort((a, b) => b.revenue - a.revenue)[0];
+    const WORD = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE', 'TEN'];
+    const wlabel = 'WEEK ' + (WORD[Math.max(0, Math.min(done, weeks) - 1)] || done) + ' OF ' + (weeks <= 10 ? (WORD[weeks - 1] || weeks) : weeks);
+    const owner = lead && v.teams[lead.team];
+    ui.ring = { films: films.map(f => ({ id: f.id })), season };
+    return head2(v) + '<div class="ringwrap" id="ringwrap"><div class="side"><div class="week">' + wlabel + '</div><div class="wbar"><i style="width:' + (100 - 100 * Math.min(1, done / weeks)) + '%"></i><svg viewBox="0 0 24 24"><path d="M13 2L4 14h6l-1 8 9-12h-6z"/></svg></div>' +
+      (lead && lead.revenue ? '<div class="headline">' + esc(lead.title) + (lead.revenue > v.config.pools[season] * 0.5 ? ' BREAKS BOX OFFICE RECORDS' : ' LEADS THE WEEKEND') + '</div><div class="blurb">' + esc(owner.name) + ' spends ' + m$(H.budgetOf(v, lead)) + ' on ' + esc(lead.title) + ', in theaters this ' + capital(season) + ' season.</div>' : '') + '</div>' +
+      '<canvas id="ringcv"></canvas>' + films.map((f, i) => '<div class="node' + (f.out ? ' dead' : '') + '" id="n-' + f.id + '"><div class="nt">' + esc(f.title.toUpperCase()) + '</div><div>' + glyph(f.genre) + '+' + Math.round(f.revenue) + 'M</div></div>').join('') + '</div>' +
+      (hold ? '' : '');
+  }
+  const capital = w => w.charAt(0).toUpperCase() + w.slice(1);
+  let anim = null;
+  function drawRing() {
+    const wrap = $('#ringwrap'), cv = $('#ringcv'); if (!wrap || !cv || !ui.ring) return;
+    const v = V(); const films = ui.ring.films.map(f => v.scripts.find(x => x.id === f.id));
+    const W = wrap.clientWidth, Ht = wrap.clientHeight, dpr = window.devicePixelRatio || 1;
+    cv.width = W * dpr; cv.height = Ht * dpr; const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const cx = W / 2 + 120, cy = Ht / 2 + 10, R = Math.min(W * 0.24, Ht * 0.33), n = films.length;
+    const pos = films.map((f, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / Math.max(1, n); return { x: cx + Math.cos(a) * (R + 105), y: cy + Math.sin(a) * (R + 58), hx: cx + Math.cos(a) * R, hy: cy + Math.sin(a) * R }; });
+    films.forEach((f, i) => { const el = document.getElementById('n-' + f.id); if (el) { el.style.left = pos[i].x + 'px'; el.style.top = pos[i].y + 'px'; } });
+    const events = hold ? hold.events : [];
+    const dots = [];
+    events.filter(e => e.type === 'earned').forEach(e => {
+      const i = films.findIndex(f => f.id === e.scriptId); if (i < 0) return;
+      const count = Math.max(1, Math.round(e.earned / 2));
+      for (let k = 0; k < count; k++) dots.push({ i, x: cx + (Math.random() - 0.5) * 40, y: cy + (Math.random() - 0.5) * 40, t: -Math.random() * 0.5, c: teamOf(films[i].team).hex });
+    });
+    const born = performance.now();
+    cancelAnimationFrame(anim);
+    (function frame(now) {
+      const el = (now - born) / 1000;
+      ctx.clearRect(0, 0, W, Ht);
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
+      films.forEach((f, i) => {                                   // the hexagon: raw rating
+        const p = pos[i], r = 22; ctx.beginPath();
+        for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3; const x = p.hx + Math.cos(a) * r, y = p.hy + Math.sin(a) * r; k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.closePath();
+        ctx.fillStyle = f.out ? '#777' : teamOf(f.team).hex; ctx.fill();
+        ctx.fillStyle = '#000'; ctx.font = '13px "Space Mono", monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText((H.ratingOf(v, f, true) / 10).toFixed(1), p.hx, p.hy);
+      });
+      dots.forEach(d => {
+        const t = Math.max(0, Math.min(1, (el - 0.2 + d.t) / 2.2)); const p = pos[d.i];
+        const e = t * t * (3 - 2 * t); const x = d.x + (p.hx - d.x) * e, y = d.y + (p.hy - d.y) * e;
+        if (t > 0) { ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fillStyle = d.c; ctx.fill(); }
+      });
+      if (el < 3.4 && hold) anim = requestAnimationFrame(frame);
+    })(born);
+  }
+  window.addEventListener('resize', () => { if ($('#ringwrap')) drawRing(); });
+
+  function gameOver(v) {
+    const res = v.results; const mine$ = H.standings(v);
+    const my = v.log.filter(e => e.team === ME);
+    const aw = id => v.scripts.find(x => x.id === id);
+    const awards = [['BEST RATED', res.bestRated, sc => (sc.finalRating / 10).toFixed(1)], ['MOST REVENUE', res.mostRevenue, sc => m$(sc.revenue)], ['LOWEST BUDGET', res.lowestBudget, sc => m$(H.budgetOf(v, sc))]].filter(a => a[1]);
+    const a = awards[(ui.award = ((ui.award || 0) % Math.max(1, awards.length)))] || null;
+    const win = res.standings[0];
+    return '<div class="over"><h1 class="title-font">SIMULATION COMPLETE</h1><div style="font-size:.85em">PROFIT/LOSS</div>' + chips(v) +
+      '<div style="font-size:.9em;margin-bottom:6px">' + (win.team === ME ? 'YOU WIN' : '<b style="color:' + teamOf(win.team).hex + '">' + esc(win.name.toUpperCase()) + '</b> WINS') + '</div>' +
+      '<div class="cols2"><div class="logbox"><div style="font-size:.85em;margin-bottom:6px">STUDIO <b style="color:' + teamOf(ME).hex + '">' + esc(teamOf(ME).name.toUpperCase()) + '</b><br>PRODUCTION LOG</div><div class="log">' +
+      (my.map(e => '<div class="row"><span>' + esc(e.text) + '</span><span class="' + (e.amt > 0 ? 'pos' : 'neg') + '">' + m$(e.amt || 0) + '</span></div>').join('') || '<div class="row"><span>You did nothing.</span><span>$0M</span></div>') + '</div></div>' +
+      (a ? '<div class="award"><h2 class="title-font">' + a[0] + '</h2>' + (function () { const sc = aw(a[1]); return '<div class="poster" style="background-image:url(\'' + posterUrl(sc) + '\')"><div class="badges"><span style="background:' + teamOf(sc.team).hex + '">' + tglyph(sc.team) + '</span>' + (sc.partner != null ? '<span style="background:' + teamOf(sc.partner).hex + '">' + tglyph(sc.partner) + '</span>' : '') + '</div></div><div style="font-size:1.5em;margin-top:8px">' + a[2](sc) + '</div><div class="title-font" style="margin-top:6px">' + esc(sc.title) + '</div><div class="sy">' + esc(sc.summary) + '</div><div style="margin-top:10px"><button id="award">NEXT AWARD</button></div>'; })() + '</div>' : '') +
+      '</div><div class="center" style="margin-top:26px"><button class="go" id="restart">PLAY AGAIN</button></div></div>';
+  }
+
+  // ── events ─────────────────────────────────────────────────────────────────
+  function bind(v) {
+    const on = (sel, fn) => document.querySelectorAll(sel).forEach(el => { el.onclick = e => fn(el, e); });
+    on('[data-teams]', el => { cfgUI.teams = +el.dataset.teams; render(); });
+    on('#timers', () => { cfgUI.timers = !cfgUI.timers; render(); });
+    on('#start', () => { go(); });
+    on('#next', () => { go(); });
+    on('#ready', () => { act({ type: 'ready', value: !v.teams[ME].ready }, true); S = B.run(S); render(); if (H.allReady(S) && (v.phase === 'mystery' || v.phase === 'scottish' || v.phase === 'shopping' || H.isAssembly(v.phase) || H.isPreview(v.phase))) go(); });
+    on('#restart', () => newGame());
+    on('#award', () => { ui.award = (ui.award || 0) + 1; render(); });
+    on('[data-tab]', el => { ui.tab = el.dataset.tab; ui.dir = null; render(); });
+    on('[data-dir]', el => { ui.dir = el.dataset.dir; render(); const c = $('#chat'); if (c) c.scrollTop = c.scrollHeight; });
+    on('[data-film]', el => { ui.film = el.dataset.film; ui.pick = null; if (v.phase === 'shopping') ui.offerFilm = el.dataset.film; render(); });
+    on('[data-assign]', (el, e) => { e.stopPropagation(); ui.film = el.dataset.sid; ui.pick = ui.pick === el.dataset.assign ? null : el.dataset.assign; render(); });
+    on('[data-set]', el => { const id = el.dataset.set || null; if (act({ type: 'assign', scriptId: ui.film, role: ui.pick, id })) { ui.pick = null; render(); } });
+    on('[data-put]', el => { const role = ui.tab === 'casts' ? 'cast' : 'crew'; act({ type: 'assign', scriptId: el.dataset.put, role, id: ui.dir }); });
+    on('[data-mk]', el => { ui.mk = +el.dataset.mk; render(); });
+    on('#release', () => { if (act({ type: 'release', scriptId: ui.film, marketing: ui.mk == null ? 1 : ui.mk })) { ui.film = null; render(); } });
+    on('#hire', () => { act({ type: ui.tab === 'casts' ? 'hireCast' : 'hireCrew', id: ui.dir }); });
+    on('#offer', () => {
+      const amt = parseInt($('#oamt').value, 10), eq = parseInt($('#oeq').value, 10) || 0;
+      ui.oamt = $('#oamt').value; ui.oeq = eq; ui.offerFilm = $('#ofilm').value;
+      if (act({ type: 'offerDirector', dirId: ui.dir, scriptId: ui.offerFilm, amt, equity: eq })) { const c = $('#chat'); if (c) c.scrollTop = c.scrollHeight; }
+    });
+    on('#acceptc', () => { act({ type: 'acceptCounter', dirId: ui.dir, scriptId: ui.offerFilm }); });
+    const ofilm = $('#ofilm'); if (ofilm) ofilm.onchange = () => { ui.offerFilm = ofilm.value; render(); };
+    const oeq = $('#oeq'); if (oeq) oeq.onchange = () => { ui.oeq = +oeq.value; };
+    const oamt = $('#oamt'); if (oamt) oamt.oninput = () => { ui.oamt = oamt.value; };
+    document.querySelectorAll('[data-bid]').forEach(el => { el.onkeydown = e => { if (e.key === 'Enter') { const amt = parseInt(el.value, 10); el.value = ''; act({ type: 'bid', scriptId: el.dataset.bid, amt }); } }; });
+    document.querySelectorAll('[data-mybid]').forEach(el => { el.onchange = () => { const amt = el.value === '' ? 0 : parseInt(el.value, 10); act({ type: 'mysteryBid', scriptId: el.dataset.mybid, amt }); }; });
+  }
+  $('#again-top').onclick = () => { if (!S || S.phase === 'welcome' || confirm('Abandon this game?')) newGame(); };
+  $('#timers-top').onclick = e => { e.preventDefault(); cfgUI.timers = !cfgUI.timers; if (!cfgUI.timers) timer = null; $('#timers-top').textContent = 'TIMERS ' + (cfgUI.timers ? 'ON' : 'OFF'); };
+  $('#timers-top').textContent = 'TIMERS ON';
+  window.__hollywood = { get S() { return S; }, go, act, newGame, B, H, D };
+  newGame();
+})();
+</script>
+</body>
+</html>
