@@ -38,6 +38,10 @@ class GeobridgeRoom extends BaseGameRoom {
             ...(options.alliancePenaltyAmount!== undefined ? { alliancePenaltyAmount:options.alliancePenaltyAmount}: {}),
             ...(options.bidPenaltyAmount     !== undefined ? { bidPenaltyAmount:     options.bidPenaltyAmount }     : {}),
         };
+        // How long the clients' reveal animations get before the room moves on. Only presentation: a test
+        // room passes `pace` to run a whole game in milliseconds instead of minutes.
+        this.pace = { bidReveal: 3500, handResult: 5500, ...(options.pace || {}) };
+        this._timers = new Set();
         this.playerSlots = [null, null, null]; // slot index → sessionId
         this._handResolved = false;
         this.geoState = {
@@ -62,12 +66,15 @@ class GeobridgeRoom extends BaseGameRoom {
             alliancePenalties: { player1: 0, player2: 0, player3: 0 },
             bidPenalties: { player1: 0, player2: 0, player3: 0 },
         };
-        this.onMessage('selectCountry', this._onSelectCountry.bind(this));
-        this.onMessage('bid',           this._onBid.bind(this));
+        // A message with no body (or a non-object) must not throw inside a handler: Colyseus does not catch it
+        // and the whole game server process dies, taking every other room with it.
+        const body = fn => (client, msg) => fn.call(this, client, msg !== null && typeof msg === 'object' ? msg : {});
+        this.onMessage('selectCountry', body(this._onSelectCountry));
+        this.onMessage('bid',           body(this._onBid));
         this.onMessage('pass',          this._onPass.bind(this));
-        this.onMessage('playCard',      this._onPlayCard.bind(this));
-        this.onMessage('resolveHand',   this._onResolveHand.bind(this));
-        this.onMessage('alliance',      this._onAlliance.bind(this));
+        this.onMessage('playCard',      body(this._onPlayCard));
+        this.onMessage('resolveHand',   body(this._onResolveHand));
+        this.onMessage('alliance',      body(this._onAlliance));
         this.setMetadata({ type: 'Geobridge', name: options.name || `Geobridge ${this.roomId.substring(0, 6)}`, gameType: 'geobridge', sessionCode: options.sessionCode || null, discordInstanceId: options.discordInstanceId || null, isPrivate: this.isPrivate, isLocked: !!this.creatorSecret, createdAt: new Date().toISOString() });
     }
 
@@ -95,6 +102,13 @@ class GeobridgeRoom extends BaseGameRoom {
         this._broadcast();
         super.onLeave(client, consented); // publishes admin_update
     }
+
+    // A timer that dies with the room (a bare setTimeout fires into a disposed room).
+    _later(fn, ms) {
+        const t = setTimeout(() => { this._timers.delete(t); fn(); }, ms);
+        this._timers.add(t);
+    }
+    onDispose() { for (const t of this._timers) clearTimeout(t); this._timers.clear(); }
 
     _slot(client)    { return this.playerSlots.indexOf(client.sessionId); }
     _broadcast()     { this.broadcast('stateUpdate', { state: this.geoState, settings: this.settings }); }
@@ -161,7 +175,7 @@ class GeobridgeRoom extends BaseGameRoom {
                 this.geoState.biddingLog.push({ teamIdx: w.teamIdx, type: 'win', amount: w.amount, category: w.category });
             }
             this._broadcast();
-            setTimeout(() => { this._startPlay(); this._broadcast(); }, 3500);
+            this._later(() => { this._startPlay(); this._broadcast(); }, this.pace.bidReveal);
         } else {
             this.geoState.biddingCurrentBidderIdx = (idx + 1) % 3;
             this._broadcast();
@@ -208,7 +222,7 @@ class GeobridgeRoom extends BaseGameRoom {
         this.geoState.playRoundsCompleted++;
         this._broadcast();
         // Advance after clients show the 5-second winner overlay
-        setTimeout(() => { this._advanceHand(); }, 5500);
+        this._later(() => this._advanceHand(), this.pace.handResult);
     }
 
     _advanceHand() {
