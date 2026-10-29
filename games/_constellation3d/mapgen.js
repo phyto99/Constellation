@@ -97,7 +97,7 @@ function spread(gen, n, k) {
 // whatever the shape's dimension or density. A pair is in reach if either node reaches the other (sparse nodes reach
 // out, dense ones stay local: no hairball in a bulge, no stranded rim); each pair in reach is linked with chance p.
 // A node left alone is joined to its nearest. Pieces that stay apart are islands: ships cross them by teleporting.
-function link(pos, p, r) {
+function link(pos, p, r, visible) {
   const n = pos.length, k = Math.min(CANDIDATES, n - 1), reach = new Float64Array(n);
   for (let i = 0; i < n; i++) {
     const ds = new Float64Array(n - 1);
@@ -110,12 +110,15 @@ function link(pos, p, r) {
   const cap = 2.5 * Array.from(reach).sort((a, b) => a - b)[n >> 1];
   const edges = [], deg = new Int32Array(n);
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
-    if (dist(pos[i], pos[j]) < Math.min(Math.max(reach[i], reach[j]), cap) && r() < p) { edges.push([i, j]); deg[i]++; deg[j]++; }
+    if (dist(pos[i], pos[j]) < Math.min(Math.max(reach[i], reach[j]), cap) && r() < p && (!visible || visible(pos[i], pos[j]))) { edges.push([i, j]); deg[i]++; deg[j]++; }
   }
   for (let i = 0; i < n; i++) {
     if (deg[i]) continue;
-    let near = -1, nd = Infinity;
-    for (let j = 0; j < n; j++) { if (j === i) continue; const d = dist(pos[i], pos[j]); if (d < nd) { nd = d; near = j; } }
+    let near = -1, nd = Infinity;                                                    // the nearest node it can see, else the nearest
+    for (const needSight of visible ? [true, false] : [false]) {
+      for (let j = 0; j < n; j++) { if (j === i || (needSight && !visible(pos[i], pos[j]))) continue; const d = dist(pos[i], pos[j]); if (d < nd) { nd = d; near = j; } }
+      if (near >= 0) break;
+    }
     edges.push([Math.min(i, near), Math.max(i, near)]); deg[i]++; deg[near]++;
   }
   return edges;
@@ -133,7 +136,11 @@ function normalizeRecipe(rc) {
     stars: Math.round(num(rc.stars, 0, 1, DEFAULTS.stars) * 100) / 100,
     links: Math.round(num(rc.links, 0.05, 1, DEFAULTS.links) * 100) / 100,
   };
-  if (shape === 'mesh') { out.fill = rc.fill === 'volume' ? 'volume' : 'surface'; if (rc.source) out.source = String(rc.source).slice(0, 80); }
+  if (shape === 'mesh') {
+    out.fill = rc.fill === 'volume' ? 'volume' : 'surface';
+    if (out.fill === 'surface') out.method = rc.method === 'proximity' ? 'proximity' : 'geodesic';       // geodesic: neighbours along the surface (default); proximity: the old straight-line links
+    if (rc.source) out.source = String(rc.source).slice(0, 80);
+  }
   return out;
 }
 function recipeCode(rc) {
@@ -163,16 +170,25 @@ const title = s => s.charAt(0).toUpperCase() + s.slice(1);
 // ── generate ─────────────────────────────────────────────────────────────────
 // A map in memory:  { id, name, author, recipe, pos: [[x,y,z]...], edges: [[a,b]...], stars: [i...], hq: [i|null, i|null, i|null] }
 // `mesh` (from meshFromFile) is needed only when recipe.shape is 'mesh'.
-function generate(recipe, mesh) {
+function generate(recipe, mesh, debug) {
   const rc = normalizeRecipe(recipe);
   const r = rng(rc.seed);
-  let gen;
+  let pos, edges;
   if (rc.shape === 'mesh') {
     if (!mesh) throw new Error('shape "mesh" needs a loaded 3D model');
-    gen = rc.fill === 'volume' ? volumeSampler(mesh, r) : surfaceSampler(mesh, r);
-  } else gen = SHAPE_POINT[rc.shape](r);
-  const pos = spread(gen, rc.nodes, EVEN[rc.shape] ? 8 : 1);
-  const edges = link(pos, rc.links, r);
+    if (rc.fill === 'volume') {
+      // inside a solid: nodes spread through it, links only where the straight line stays inside it, pieces joined by one link each
+      pos = spread(volumeSampler(mesh, r), rc.nodes, 8);
+      edges = bridgePieces(pos, link(pos, rc.links, r, solidTest(mesh)));
+    } else if (rc.method === 'proximity') {
+      pos = spread(surfaceSampler(mesh, r), rc.nodes, 8);
+      edges = link(pos, rc.links, r);
+    } else ({ pos, edges } = surfaceGraph(mesh, rc.nodes, rc.links, r));       // neighbours ALONG the surface
+  } else {
+    pos = spread(SHAPE_POINT[rc.shape](r), rc.nodes, EVEN[rc.shape] ? 8 : 1);
+    edges = link(pos, rc.links, r);
+  }
+  if (debug) debug.raw = { pos: pos.map(p => p.slice()), edges: edges.map(e => e.slice()) };         // before scaling: in the model's own units
 
   // one pace for every map: scale so the mean edge is EDGE_TARGET long, centre on the origin, round to 0.1
   let total = 0;
@@ -425,7 +441,7 @@ function validate(map) {
 // Returns slot -> node; apply it with setHQs() (an HQ replaces the star it lands on).
 function suggestHQ(map, teams) {
   teams = Math.max(2, Math.min(MAX_TEAMS, teams | 0));
-  const adj = adjacency(map), { comp, sizes } = components(adj);
+  const adj = adjacency(map), { comp, sizes } = components(adj), starSet = new Set(map.stars);
   if (!sizes.length) return [null, null, null];
   const big = sizes.indexOf(Math.max(...sizes));
   const ids = [];
@@ -446,16 +462,48 @@ function suggestHQ(map, teams) {
       }
       picks.push(best);
     }
-    let sep = Infinity;
-    for (let i = 0; i < picks.length; i++) for (let j = i + 1; j < picks.length; j++) sep = Math.min(sep, dist(map.pos[picks[i]], map.pos[picks[j]]));
-    const probe = { pos: map.pos, edges: map.edges, stars: map.stars, hq: picks.concat([null, null, null]).slice(0, 3) };
-    const f = fairness(probe);
-    const st = f.reach.map(x => x.stars);
-    trials.push({ picks, sep, score: relSpread(f.reach.map(x => x.nodes)) + (Math.max(...st) - Math.min(...st)) / (Math.max(...st) + 1) });
+    trials.push({ picks, cost: hqCost(adj, starSet, picks) });
   }
-  const top = Math.max(...trials.map(t => t.sep));
-  const best = trials.filter(t => t.sep >= top * 0.7).sort((a, b) => a.score - b.score)[0];
+  // the four best starting triples, each improved by nudging one HQ at a time to a nearby node while that helps
+  trials.sort((x, y) => x.cost - y.cost);
+  let best = null;
+  for (const t of trials.slice(0, 4)) {
+    const picks = improveHQ(adj, starSet, t.picks), cost = hqCost(adj, starSet, picks);
+    if (!best || cost < best.cost) best = { picks, cost };
+  }
   return best.picks.concat([null, null, null]).slice(0, 3);
+}
+// How unfair a set of HQs is, in the same terms and weights quality() uses (0 = as good as it scores): what each HQ reaches
+// early, how many stars that holds, how evenly the HQs are spaced, and whether any pair starts too close.
+function hqCost(adj, stars, picks) {
+  const set = new Set(picks), d = picks.map(p => bfs(adj, p)), rn = [], rs = [], hops = [];
+  for (let i = 0; i < picks.length; i++) {
+    let nodes = 0, st = 0;
+    for (let v = 0; v < d[i].length; v++) if (d[i][v] > 0 && d[i][v] <= FAIR_RADIUS) { nodes++; if (stars.has(v) && !set.has(v)) st++; }
+    rn.push(nodes); rs.push(st);
+    for (let j = i + 1; j < picks.length; j++) hops.push(d[i][picks[j]]);
+  }
+  if (hops.some(h => h < 0)) return Infinity;
+  const reach = relSpread(rn), starSp = Math.max(...rs) - Math.min(...rs), near = Math.min(...hops), pairs = (Math.max(...hops) - Math.min(...hops)) / Math.max(...hops);
+  return 20 * (1 - band(reach, -1, 0, 0.12, 0.45)) + 10 * (1 - band(starSp, -1, 0, 1, 5)) + 15 * (1 - band(pairs, -1, 0, 0.2, 0.7)) + 15 * (1 - band(near, 1, 7, 99, 100)) + 0.01 * reach;
+}
+function improveHQ(adj, stars, picks) {
+  let cost = hqCost(adj, stars, picks);
+  for (let pass = 0; pass < 40; pass++) {
+    let move = null;
+    for (let slot = 0; slot < picks.length; slot++) {
+      const near = bfs(adj, picks[slot], 3);
+      for (let v = 0; v < near.length; v++) {
+        if (near[v] <= 0 || picks.includes(v)) continue;
+        const trial = picks.slice(); trial[slot] = v;
+        const c = hqCost(adj, stars, trial);
+        if (c < cost - 1e-9 && (!move || c < move.c)) move = { trial, c };
+      }
+    }
+    if (!move) break;
+    picks = move.trial; cost = move.c;
+  }
+  return picks;
 }
 
 // ── how good a strategy map is ───────────────────────────────────────────────
@@ -701,6 +749,239 @@ function parseGLTF(json, buffers) {
   return { pos, tri };
 }
 
+// ── a model's skin as a graph that follows the model ─────────────────────────
+// Linking nearby points by straight-line distance joins parts that are close in the AIR but far ALONG the surface (a chair's
+// seat and its back, the two walls of a cup), and thinning those links at random makes the grid irregular. So for a model's
+// SURFACE the graph is made on the surface itself:
+//   1  weld the model's duplicate vertices (a glTF repeats them at every seam) and, if it is coarse, split its triangles so
+//      there are plenty of vertices to choose from;
+//   2  place the nodes by farthest-point sampling in distance ALONG the surface, then relax them (Lloyd) so the cells even out;
+//   3  give every vertex to its nearest node along the surface (a geodesic Voronoi diagram): two nodes are neighbours where
+//      their cells touch;
+//   4  keep every Gabriel pair (no third node is nearer to both than they are to each other: the backbone, always) and each
+//      of the other touching pairs with chance `links`;
+//   5  join separate pieces of a model (parts that share no vertex) with one nearest link each.
+// A piece with under 1% of the area (a screw, a sliver) gets no nodes.
+class Heap {
+  constructor() { this.k = []; this.v = []; this.val = 0; }
+  get size() { return this.k.length; }
+  push(key, val) {
+    const k = this.k, v = this.v;
+    let i = k.length; k.push(key); v.push(val);
+    while (i > 0) { const p = (i - 1) >> 1; if (k[p] <= key) break; k[i] = k[p]; v[i] = v[p]; i = p; }
+    k[i] = key; v[i] = val;
+  }
+  pop() {                                  // returns the smallest key; its value is left in .val
+    const k = this.k, v = this.v, topK = k[0], topV = v[0], lastK = k.pop(), lastV = v.pop(), n = k.length;
+    if (n) {
+      let i = 0;
+      for (;;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && k[c + 1] < k[c]) c++; if (k[c] >= lastK) break; k[i] = k[c]; v[i] = v[c]; i = c; }
+      k[i] = lastK; v[i] = lastV;
+    }
+    this.val = topV;
+    return topK;
+  }
+}
+function weldMesh(mesh) {
+  if (mesh._weld) return mesh._weld;
+  const { pos, tri } = mesh, nv = pos.length / 3, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < pos.length; i += 3) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], pos[i + k]); hi[k] = Math.max(hi[k], pos[i + k]); }
+  const eps = (Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) * 1e-6) || 1e-9, ids = new Map(), P = [], remap = new Int32Array(nv);
+  for (let i = 0; i < nv; i++) {
+    const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2], key = Math.round(x / eps) + ',' + Math.round(y / eps) + ',' + Math.round(z / eps);
+    let id = ids.get(key);
+    if (id === undefined) { id = P.length / 3; ids.set(key, id); P.push(x, y, z); }
+    remap[i] = id;
+  }
+  const T = [];
+  for (let t = 0; t < tri.length; t += 3) { const a = remap[tri[t]], b = remap[tri[t + 1]], c = remap[tri[t + 2]]; if (a !== b && b !== c && a !== c) T.push(a, b, c); }
+  Object.defineProperty(mesh, '_weld', { value: { levels: [{ pos: Float64Array.from(P), tri: Int32Array.from(T) }] }, enumerable: false });
+  return mesh._weld;
+}
+function refineMesh(w) {                   // every triangle into four, at the edge midpoints: still exactly on the surface
+  const V = w.pos.length / 3, mid = new Map(), P = Array.from(w.pos), T = [];
+  const m = (a, b) => {
+    const key = a < b ? a * V + b : b * V + a;
+    let id = mid.get(key);
+    if (id === undefined) { id = P.length / 3; mid.set(key, id); P.push((w.pos[a * 3] + w.pos[b * 3]) / 2, (w.pos[a * 3 + 1] + w.pos[b * 3 + 1]) / 2, (w.pos[a * 3 + 2] + w.pos[b * 3 + 2]) / 2); }
+    return id;
+  };
+  for (let t = 0; t < w.tri.length; t += 3) {
+    const a = w.tri[t], b = w.tri[t + 1], c = w.tri[t + 2], ab = m(a, b), bc = m(b, c), ca = m(c, a);
+    T.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
+  }
+  return { pos: Float64Array.from(P), tri: Int32Array.from(T) };
+}
+function triArea(P, a, b, c) {
+  const ux = P[b * 3] - P[a * 3], uy = P[b * 3 + 1] - P[a * 3 + 1], uz = P[b * 3 + 2] - P[a * 3 + 2], vx = P[c * 3] - P[a * 3], vy = P[c * 3 + 1] - P[a * 3 + 1], vz = P[c * 3 + 2] - P[a * 3 + 2];
+  return Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2;
+}
+// The welded (and, if coarse, refined) model as a vertex graph with edge lengths, kept on the model.
+function skinGraph(mesh, want) {
+  const cache = weldMesh(mesh);
+  let lvl = 0;
+  while (cache.levels[lvl].pos.length / 3 < want && cache.levels[lvl].tri.length / 3 < 250000 && lvl < 4) {
+    if (!cache.levels[lvl + 1]) cache.levels[lvl + 1] = refineMesh(cache.levels[lvl]);
+    lvl++;
+  }
+  const w = cache.levels[lvl];
+  if (w.graph) return w.graph;
+  const V = w.pos.length / 3, T = w.tri, seen = new Set(), eu = [], ev = [];
+  for (let t = 0; t < T.length; t += 3) for (let e = 0; e < 3; e++) {
+    const a = T[t + e], b = T[t + (e + 1) % 3], lo = a < b ? a : b, hi = a < b ? b : a, key = lo * V + hi;
+    if (!seen.has(key)) { seen.add(key); eu.push(lo); ev.push(hi); }
+  }
+  const off = new Int32Array(V + 1);
+  for (let i = 0; i < eu.length; i++) { off[eu[i] + 1]++; off[ev[i] + 1]++; }
+  for (let i = 0; i < V; i++) off[i + 1] += off[i];
+  const fill = off.slice(0, V), adj = new Int32Array(off[V]), len = new Float64Array(off[V]);
+  for (let i = 0; i < eu.length; i++) {
+    const a = eu[i], b = ev[i], d = Math.hypot(w.pos[a * 3] - w.pos[b * 3], w.pos[a * 3 + 1] - w.pos[b * 3 + 1], w.pos[a * 3 + 2] - w.pos[b * 3 + 2]);
+    adj[fill[a]] = b; len[fill[a]++] = d; adj[fill[b]] = a; len[fill[b]++] = d;
+  }
+  const comp = new Int32Array(V).fill(-1), stack = [];
+  let nc = 0;
+  for (let s = 0; s < V; s++) {
+    if (comp[s] >= 0) continue;
+    comp[s] = nc; stack.push(s);
+    while (stack.length) { const u = stack.pop(); for (let e = off[u]; e < off[u + 1]; e++) { const v = adj[e]; if (comp[v] < 0) { comp[v] = nc; stack.push(v); } } }
+    nc++;
+  }
+  const area = new Float64Array(nc);
+  for (let t = 0; t < T.length; t += 3) area[comp[T[t]]] += triArea(w.pos, T[t], T[t + 1], T[t + 2]);
+  const total = area.reduce((a, b) => a + b, 0), active = new Uint8Array(V);
+  for (let v = 0; v < V; v++) active[v] = total > 0 && area[comp[v]] >= 0.01 * total ? 1 : 0;
+  return (w.graph = { V, pos: w.pos, off, adj, len, comp, nc, area, total, active });
+}
+function relaxFrom(g, h, dist, owner) {    // Dijkstra: spread whatever is in the heap, changing only what a node takes over
+  while (h.size) {
+    const d = h.pop(), u = h.val;
+    if (d > dist[u]) continue;
+    for (let e = g.off[u]; e < g.off[u + 1]; e++) { const v = g.adj[e], nd = d + g.len[e]; if (nd < dist[v]) { dist[v] = nd; owner[v] = owner[u]; h.push(nd, v); } }
+  }
+}
+function voronoiOf(g, seeds, dist, owner) {
+  dist.fill(Infinity); owner.fill(-1);
+  const h = new Heap();
+  seeds.forEach((s, i) => { dist[s] = 0; owner[s] = i; h.push(0, s); });
+  relaxFrom(g, h, dist, owner);
+}
+// One link between any two pieces that are not yet joined, nearest first, until everything is one piece.
+function bridgePieces(pos, edges) {
+  const n = pos.length, parent = Array.from({ length: n }, (_, i) => i);
+  const find = x => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
+  for (const [a, b] of edges) parent[find(a)] = find(b);
+  for (;;) {
+    let best = null, bd = Infinity;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { if (find(i) === find(j)) continue; const d = dist(pos[i], pos[j]); if (d < bd) { bd = d; best = [i, j]; } }
+    if (!best) return edges;
+    edges.push(best); parent[find(best[0])] = find(best[1]);
+  }
+}
+function surfaceGraph(mesh, n, p, r) {
+  const g = skinGraph(mesh, Math.max(6 * n, 2000)), P = g.pos;
+  const byComp = Array.from({ length: g.nc }, () => []);
+  for (let v = 0; v < g.V; v++) if (g.active[v]) byComp[g.comp[v]].push(v);
+  const pieces = byComp.map((vs, c) => ({ vs, area: g.area[c] })).filter(c => c.vs.length).sort((a, b) => b.area - a.area).slice(0, n);
+  if (!pieces.length) throw new Error('the model has no surface to put nodes on');
+  const dist = new Float64Array(g.V).fill(Infinity), owner = new Int32Array(g.V).fill(-1), heap = new Heap();
+  let seeds = [];
+  const addSeed = s => { owner[s] = seeds.length; seeds.push(s); dist[s] = 0; heap.push(0, s); relaxFrom(g, heap, dist, owner); };
+  pieces.forEach(c => addSeed(c.vs[Math.floor(r() * c.vs.length)]));          // every piece gets one node, then...
+  while (seeds.length < n) {                                                  // ...each new node goes where the surface is farthest from all of them
+    let best = -1, bd = 0;
+    for (let v = 0; v < g.V; v++) if (g.active[v] && dist[v] > bd && dist[v] < Infinity) { bd = dist[v]; best = v; }
+    if (best < 0) break;
+    addSeed(best);
+  }
+  for (let it = 0; it < 3; it++) {                                            // Lloyd: each node moves to the middle of its own cell
+    voronoiOf(g, seeds, dist, owner);
+    const sum = new Float64Array(3 * seeds.length), cnt = new Int32Array(seeds.length);
+    for (let v = 0; v < g.V; v++) { const o = owner[v]; if (!g.active[v] || o < 0) continue; sum[3 * o] += P[3 * v]; sum[3 * o + 1] += P[3 * v + 1]; sum[3 * o + 2] += P[3 * v + 2]; cnt[o]++; }
+    const bestD = new Float64Array(seeds.length).fill(Infinity), bestV = seeds.slice();
+    for (let v = 0; v < g.V; v++) {
+      const o = owner[v];
+      if (!g.active[v] || o < 0) continue;
+      const d = (P[3 * v] - sum[3 * o] / cnt[o]) ** 2 + (P[3 * v + 1] - sum[3 * o + 1] / cnt[o]) ** 2 + (P[3 * v + 2] - sum[3 * o + 2] / cnt[o]) ** 2;
+      if (d < bestD[o]) { bestD[o] = d; bestV[o] = v; }
+    }
+    seeds = bestV;
+  }
+  voronoiOf(g, seeds, dist, owner);
+  const m = seeds.length, nbr = Array.from({ length: m }, () => new Map());      // touching cells, and the surface distance between their nodes
+  for (let u = 0; u < g.V; u++) {
+    const a = owner[u];
+    if (a < 0) continue;
+    for (let e = g.off[u]; e < g.off[u + 1]; e++) {
+      const v = g.adj[e], b = owner[v];
+      if (v < u || b < 0 || b === a) continue;
+      const d = dist[u] + g.len[e] + dist[v], old = nbr[a].get(b);
+      if (old === undefined || d < old) { nbr[a].set(b, d); nbr[b].set(a, d); }
+    }
+  }
+  const edges = [];
+  for (let a = 0; a < m; a++) {
+    for (const b of [...nbr[a].keys()].filter(x => x > a).sort((x, y) => x - y)) {
+      const dab = nbr[a].get(b);
+      let gabriel = true;
+      for (const [c, dac] of nbr[a]) { if (c === b) continue; const dbc = nbr[b].get(c); if (dbc !== undefined && dac * dac + dbc * dbc < dab * dab) { gabriel = false; break; } }
+      if (gabriel || r() < p) edges.push([a, b]);
+    }
+  }
+  const pos = seeds.map(v => [P[3 * v], P[3 * v + 1], P[3 * v + 2]]);
+  return { pos, edges: bridgePieces(pos, edges) };
+}
+
+// How faithful a graph is to the model it was made from: for each link, the distance ALONG the surface against the straight
+// line. A link whose surface route is more than twice the straight line (or does not exist) jumps across air. `pos` is in
+// the model's own units (generate's debug.raw.pos). Nodes are matched to the nearest vertex, so small ratios are noise.
+function fidelity(mesh, pos, edges) {
+  const g = skinGraph(mesh, 6000), P = g.pos, snap = pos.map(q => {
+    let best = -1, bd = Infinity;
+    for (let v = 0; v < g.V; v++) { const d = (P[3 * v] - q[0]) ** 2 + (P[3 * v + 1] - q[1]) ** 2 + (P[3 * v + 2] - q[2]) ** 2; if (d < bd) { bd = d; best = v; } }
+    return best;
+  });
+  let shortcuts = 0, sum = 0;
+  for (const [a, b] of edges) {
+    const straight = dist(pos[a], pos[b]) || 1e-9, limit = straight * 2.5, dist2 = new Map(), h = new Heap();
+    dist2.set(snap[a], 0); h.push(0, snap[a]);
+    let found = Infinity;
+    while (h.size) {
+      const d = h.pop(), u = h.val;
+      if (d > limit) break;
+      if (u === snap[b]) { found = d; break; }
+      if (d > dist2.get(u)) continue;
+      for (let e = g.off[u]; e < g.off[u + 1]; e++) { const v = g.adj[e], nd = d + g.len[e]; if (nd < (dist2.has(v) ? dist2.get(v) : Infinity)) { dist2.set(v, nd); h.push(nd, v); } }
+    }
+    const ratio = found === Infinity ? Infinity : found / straight;
+    if (ratio > 2) shortcuts++;
+    sum += Math.min(ratio, 5);
+  }
+  return { edges: edges.length, shortcuts, shortcutShare: edges.length ? shortcuts / edges.length : 0, meanRatio: edges.length ? sum / edges.length : 0 };
+}
+
+// Is the straight line between two nodes inside the solid? (the same grid the volume sampler uses)
+function solidTest(mesh) {
+  volumeSampler(mesh, () => 0.5);                                              // builds and keeps the grid (throws for a model that is not a solid)
+  const { G, lo, cy, cz, spans } = mesh._vol.ok;
+  const inside = q => {
+    const j = Math.floor((q[1] - lo[1]) / cy), k = Math.floor((q[2] - lo[2]) / cz);
+    if (j < 0 || k < 0 || j >= G || k >= G) return false;
+    const s = spans[j * G + k];
+    for (let i = 0; i < s.length; i++) if (q[0] >= s[i][0] && q[0] <= s[i][1]) return true;
+    return false;
+  };
+  // sampled every half grid cell, so a gap of a few cells cannot slip between samples; 90% must be inside (the grid is a
+  // little rough at a wall, and a link that grazes the surface is fine)
+  const step = 0.5 * Math.min(cy, cz);
+  return (a, b) => {
+    const m = Math.max(3, Math.min(64, Math.ceil(dist(a, b) / step)));
+    let hits = 0;
+    for (let i = 1; i <= m; i++) { const t = i / (m + 1); if (inside([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t])) hits++; }
+    return hits >= Math.ceil(0.9 * m);
+  };
+}
+
 // Points on the model's skin, area-weighted. The area table is kept on the model, so a seed search does not rebuild it.
 function surfaceSampler(mesh, r) {
   const { pos, tri } = mesh, nt = tri.length / 3;
@@ -785,7 +1066,7 @@ function buildVolume(mesh) {
 
 return {
   FORMAT, VERSION, SCALE, SHAPES, MIN_NODES, MAX_NODES, MAX_TEAMS, FAIR_RADIUS, DEFAULTS,
-  generate, fromCode, parseCode, recipeCode, normalizeRecipe, meshFromFile, meshFromGLTF, encodeMap, decodeMap, isCode, fromLibrary, load,
+  generate, fromCode, parseCode, recipeCode, normalizeRecipe, meshFromFile, meshFromGLTF, encodeMap, decodeMap, isCode, fromLibrary, load, fidelity,
   toJSON, stringify, parse, validate, fairness, suggestHQ, adjacency, components, bfs, metrics, quality, QUALITY,
   setStar, setHQ, setHQs, toggleEdge, deleteNode,
 };
