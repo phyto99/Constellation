@@ -132,7 +132,7 @@
   function mystery(s, team, p) {
     if (p.mystery > 0) {
       const mine = s.mystery.bids[team.id] || {};
-      const open = s.scripts.filter(x => x.pool === 'mystery' && mine[x.id] == null);
+      const open = s.scripts.filter(x => x.pool === 'mystery' && mine[x.id] == null && H.isOpen(s, x));
       const spare = team.bids - 6;                                  // keep bids for the open auction
       if (open.length && spare > 0) {
         const sc = open[Math.floor(jitter(s, team.id, 1) * open.length)];
@@ -146,7 +146,7 @@
     if (team.bids > 0) {
       let best = null;
       s.scripts.forEach(sc => {
-        if (sc.team != null || (sc.pool === 'mystery' && !sc.unsoldMystery)) return;
+        if (sc.team != null || (sc.pool === 'mystery' && !sc.unsoldMystery) || !H.isOpen(s, sc)) return;
         const top = H.topBid(s, sc.id);
         if (top && top.team === team.id) return;                    // already winning it
         const v = worth(sc.rating) * p.aggr;

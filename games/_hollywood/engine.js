@@ -46,11 +46,13 @@
     const cfg = Object.assign({}, D.DEFAULTS, config || {});
     cfg.weeks = Object.assign({}, D.DEFAULTS.weeks, (config || {}).weeks);
     cfg.pools = Object.assign({}, D.DEFAULTS.pools, (config || {}).pools);
+    const tm = (config || {}).timing || {};
+    cfg.timing = { paced: !!tm.paced, mystery: Object.assign({}, D.DEFAULTS.timing.mystery, tm.mystery), scottish: Object.assign({}, D.DEFAULTS.timing.scottish, tm.scottish) };
     if (cfg.teams < 2 || cfg.teams > D.TEAMS.length) throw new Error('teams must be 2 to ' + D.TEAMS.length);
     if (cfg.mysteryCount + cfg.scottishCount > D.SCRIPTS.length) throw new Error('not enough scripts');
     const humans = opts.humans || [0];
     const s = {
-      v: 1, rng: (opts.seed == null ? 1 : opts.seed) >>> 0, config: cfg, phase: 'welcome', events: [],
+      v: 1, rng: (opts.seed == null ? 1 : opts.seed) >>> 0, config: cfg, phase: 'welcome', events: [], clock: 0,        // clock: ms into the auction
       teams: D.TEAMS.slice(0, cfg.teams).map((t, i) => ({ id: i, colorId: t.id, name: t.name + ' Studio', human: humans.indexOf(i) >= 0, bids: cfg.bids, ready: false, cast: [], crew: [] })),
       scripts: [], mystery: { bids: {} }, scottish: { bids: [] },
       directors: D.DIRECTORS.map(d => ({ id: d.id, slotsLeft: cfg.directorSlots })),
@@ -110,7 +112,10 @@
   // ── what a team may see ─────────────────────────────────────────────────────
   function view(s, team) {
     const v = clone(s);
-    v.scripts.forEach(sc => { if (sc.hiddenRating) { sc.rating = null; sc.buzz = null; } });
+    // A mystery film shows only its rating (the hexagon): title, genre, art and buzz are the buyer's secret until it is released.
+    v.scripts.forEach(sc => {
+      if (hiddenFrom(sc, team)) { sc.title = sc.genre = sc.summary = sc.img = sc.slug = null; sc.poster = false; sc.buzz = null; }
+    });
     if (s.phase === 'mystery') {
       const mine = (s.mystery.bids[team] || {});
       v.mystery.bids = {}; v.mystery.bids[team] = mine;
@@ -120,6 +125,8 @@
     return v;
   }
 
+  const hiddenFrom = (sc, team) => sc.pool === 'mystery' && !sc.unsoldMystery && !sc.released && sc.team !== team;
+  const label = sc => (sc.pool === 'mystery' && !sc.unsoldMystery && !sc.released ? 'a mystery film' : "'" + sc.title + "'");
   function log(s, team, text, amt) { s.log.push({ team, text, amt: amt == null ? null : Math.round(amt * 10) / 10, phase: s.phase }); }
   // What everyone sees scroll past: purchases, signings, trades, headlines. Kept short.
   function news(s, team, text, quote) {
@@ -160,11 +167,13 @@
       if (s.phase !== 'mystery') throw new Error('the mystery auction is not open');
       const sc = scriptById(s, a.scriptId);
       if (!sc || sc.pool !== 'mystery') throw new Error('that script is not in the mystery auction');
+      mustBeOpen(s, sc);
       const mine = (s.mystery.bids[team.id] = s.mystery.bids[team.id] || {});
       if (a.amt === 0) { if (mine[sc.id] != null) { delete mine[sc.id]; team.bids++; } return; }
       bidAmount(s, a.amt);
       if (mine[sc.id] == null) { if (team.bids < 1) throw new Error('no bids remaining'); team.bids--; }
       mine[sc.id] = a.amt;
+      refill(s, sc);                                           // everyone sees the timer climb back up, never the amount
     },
 
     // Open bid on a script in the scottish auction. FACT: it must beat the current top bid; it spends one bid.
@@ -172,12 +181,14 @@
       if (s.phase !== 'scottish') throw new Error('the bidding is not open');
       const sc = scriptById(s, a.scriptId);
       if (!sc || sc.team != null || sc.pool === 'mystery' && !sc.unsoldMystery) throw new Error('that script is not up for bidding');
+      mustBeOpen(s, sc);
       bidAmount(s, a.amt);
       if (team.bids < 1) throw new Error('no bids remaining');
       const top = topBid(s, sc.id);
       if (top && a.amt <= top.amt) throw new Error('you must bid more than $' + top.amt + 'M');
       team.bids--;
       s.scottish.bids.push({ team: team.id, scriptId: sc.id, amt: a.amt, n: s.scottish.bids.length });
+      refill(s, sc);
     },
 
     // Offer a director a fee and a share of the gross for one of your films.
@@ -365,7 +376,7 @@
     sc.director = { id: dir.id, fee: amt, equity };
     s.directors.find(d => d.id === dir.id).slotsLeft--;
     logShared(s, sc, "hired director '" + dir.name + "'", amt);
-    news(s, team.id, 'signs director ' + dir.name + " for '" + sc.title + "'");
+    news(s, team.id, 'signs director ' + dir.name + ' for ' + label(sc));
   }
   function hireTalent(s, team, id, role) {
     if (s.phase !== 'shopping' && !isAssembly(s.phase)) throw new Error('talent is hired before a season');
@@ -390,6 +401,69 @@
       .filter(b => (seen.indexOf(b.team) >= 0 ? false : (seen.push(b.team), true)));
   }
 
+  // ── the auction clock ───────────────────────────────────────────────────────
+  // Time is an input, never read from a clock: the page (or later a server) calls tick(state, ms). Each movie is announced in turn
+  // (spacing = bidding time / number of movies), stays open for `windowMs` after it was announced or last bid on, and closes by itself.
+  const auctionKind = s => (s.phase === 'mystery' ? 'mystery' : 'scottish');
+  const inAuction = (s, sc) => (s.phase === 'mystery' ? sc.pool === 'mystery' : (s.phase === 'scottish' && sc.team == null && (sc.pool === 'scottish' || sc.unsoldMystery)));
+  const auctionScripts = s => s.scripts.filter(sc => inAuction(s, sc));
+  const isOpen = (s, sc) => !sc.closed && s.clock >= sc.opensAt;
+  function mustBeOpen(s, sc) {
+    if (sc.closed) throw new Error('bidding on that script has closed');
+    if (s.clock < sc.opensAt) throw new Error('that script has not been announced yet');
+  }
+  function schedule(s, list, kind) {
+    const a = s.config.timing[kind], paced = s.config.timing.paced, spacing = list.length ? a.totalMs / list.length : 0;
+    list.forEach((sc, i) => { sc.closed = false; sc.opensAt = paced ? Math.round(i * spacing) : 0; sc.deadline = paced ? sc.opensAt + a.windowMs : null; });
+  }
+  function refill(s, sc) {                                      // a bid sends the timer back to full
+    if (!s.config.timing.paced) return;
+    sc.deadline = s.clock + s.config.timing[auctionKind(s)].windowMs;
+    s.events.push({ type: 'timer', scriptId: sc.id });
+  }
+  function tick(state, dt) {
+    const s = clone(state);
+    s.events = [];
+    if (!s.config.timing.paced || (s.phase !== 'mystery' && s.phase !== 'scottish')) return s;
+    s.clock += dt;
+    const rng = makeRng(s);
+    auctionScripts(s).forEach(sc => {
+      if (!sc.closed && s.clock >= sc.opensAt && sc.deadline != null && s.clock >= sc.deadline) closeScript(s, sc, rng);
+    });
+    return s;
+  }
+  const allClosed = s => auctionScripts(s).every(sc => sc.closed);
+  function closeScript(s, sc, rng) { return (s.phase === 'mystery' ? closeMystery : closeScottish)(s, sc, rng); }
+  function closeAll(s, rng) { auctionScripts(s).forEach(sc => { if (!sc.closed) closeScript(s, sc, rng); }); }
+
+  // Highest sealed bid wins and pays its own bid; ties go to a coin flip. No bids: the movie moves on to the open auction.
+  function closeMystery(s, sc, rng) {
+    sc.closed = true;
+    const bids = Object.keys(s.mystery.bids).map(t => ({ team: +t, amt: (s.mystery.bids[t] || {})[sc.id] })).filter(b => b.amt != null);
+    if (!bids.length) { sc.unsoldMystery = true; return; }
+    const top = Math.max.apply(null, bids.map(b => b.amt));
+    const tied = bids.filter(b => b.amt === top);
+    const win = tied[Math.floor(rng() * tied.length)];
+    sc.team = win.team; sc.mysteryBid = win.amt;
+    log(s, win.team, "Mystery Auction: purchased '" + sc.title + "'", -win.amt);                 // the buyer's own log may name it
+    s.events.push({ type: 'mysteryWon', scriptId: sc.id, team: win.team, amt: win.amt });
+  }
+  // Each script goes to its top bidder, who pays; the next team's best bid makes it a silent partner at no cost.
+  function closeScottish(s, sc) {
+    sc.closed = true;
+    const ranked = rankedBids(s, sc.id);
+    if (!ranked.length) return;
+    sc.team = ranked[0].team; sc.scottishBid = ranked[0].amt;
+    log(s, sc.team, "Scottish Auction: purchased '" + sc.title + "'", -sc.scottishBid);
+    news(s, sc.team, "buys '" + sc.title + "' for " + money(sc.scottishBid));
+    if (ranked[1]) {
+      sc.partner = ranked[1].team;
+      log(s, sc.partner, "Scottish Auction: became silent partner of '" + sc.title + "'", 0);
+      news(s, sc.partner, "is the silent partner of '" + sc.title + "'");
+    }
+    s.events.push({ type: 'scottishWon', scriptId: sc.id, team: sc.team, partner: sc.partner, amt: sc.scottishBid });
+  }
+
   // ── moving on ───────────────────────────────────────────────────────────────
   function advance(state) {
     const s = clone(state);
@@ -400,15 +474,15 @@
     step(s, rng);
     return s;
   }
-  function goto(s, phase) { s.phase = phase; s.teams.forEach(t => { t.ready = false; }); }
+  function goto(s, phase) { s.phase = phase; s.clock = 0; s.teams.forEach(t => { t.ready = false; }); }
 
   const ADVANCE = {
     welcome(s, rng) {
       const cfg = s.config;
       const deck = shuffle(D.SCRIPTS.slice(), rng).slice(0, cfg.mysteryCount + cfg.scottishCount);
       s.scripts = deck.map((d, i) => ({
-        id: d.id, title: d.title, genre: d.genre, summary: d.summary, img: d.img, poster: d.poster,
-        pool: i < cfg.mysteryCount ? 'mystery' : 'scottish', hiddenRating: i < cfg.mysteryCount, unsoldMystery: false,
+        id: 'f' + i, slug: d.id, title: d.title, genre: d.genre, summary: d.summary, img: d.img, poster: d.poster,     // ids say nothing about the film
+        pool: i < cfg.mysteryCount ? 'mystery' : 'scottish', unsoldMystery: false, closed: false, opensAt: 0, deadline: null,
         rating: Math.round(cfg.minScriptRating + rng() * (cfg.maxScriptRating - cfg.minScriptRating)),     // FACT: setInitialRatingAndBuzz
         buzz: Math.round(cfg.minBuzz + rng() * (cfg.maxBuzz - cfg.minBuzz)),
         team: null, partner: null, director: null, cast: null, crew: null,
@@ -416,42 +490,24 @@
         revenue: 0, weekly: [], out: false, knockout: null, swing: 0, finalRating: null,
       }));
       goto(s, 'mystery');
+      schedule(s, s.scripts.filter(sc => sc.pool === 'mystery'), 'mystery');
     },
 
-    // Highest sealed bid wins and pays its own bid; ties go to a coin flip. Unsold mystery scripts join the bidding.
+    // Whatever is still open closes now. The winners are announced together, as hexagon + team + bid, and nothing more: the film
+    // itself stays the buyer's secret. Unsold mystery films join the open auction.
     mystery(s, rng) {
-      s.scripts.filter(sc => sc.pool === 'mystery').forEach(sc => {
-        const bids = Object.keys(s.mystery.bids).map(t => ({ team: +t, amt: (s.mystery.bids[t] || {})[sc.id] })).filter(b => b.amt != null);
-        if (!bids.length) { sc.unsoldMystery = true; return; }
-        const top = Math.max.apply(null, bids.map(b => b.amt));
-        const tied = bids.filter(b => b.amt === top);
-        const win = tied[Math.floor(rng() * tied.length)];
-        sc.team = win.team; sc.mysteryBid = win.amt;
-        log(s, win.team, "Mystery Auction: purchased '" + sc.title + "'", -win.amt);
-        news(s, win.team, "wins the mystery script '" + sc.title + "' for " + money(win.amt));
-        s.events.push({ type: 'mysteryWon', scriptId: sc.id, team: win.team, amt: win.amt });
-      });
-      s.scripts.forEach(sc => { sc.hiddenRating = false; });                                  // results show every rating
+      closeAll(s, rng);
+      s.scripts.filter(sc => sc.pool === 'mystery' && sc.team != null).forEach(sc => news(s, sc.team, 'wins a mystery film for ' + money(sc.mysteryBid)));
       goto(s, 'mysteryResults');
     },
 
-    mysteryResults(s) { goto(s, 'scottish'); },
+    mysteryResults(s) {
+      goto(s, 'scottish');
+      schedule(s, auctionScripts(s), 'scottish');
+    },
 
-    // Each script goes to its top bidder, who pays; the next team's best bid makes it a silent partner at no cost.
-    scottish(s) {
-      s.scripts.filter(sc => sc.team == null).forEach(sc => {
-        const ranked = rankedBids(s, sc.id);
-        if (!ranked.length) return;
-        sc.team = ranked[0].team; sc.scottishBid = ranked[0].amt;
-        log(s, sc.team, "Scottish Auction: purchased '" + sc.title + "'", -sc.scottishBid);
-        news(s, sc.team, "buys '" + sc.title + "' for " + money(sc.scottishBid));
-        if (ranked[1]) {
-          sc.partner = ranked[1].team;
-          log(s, sc.partner, "Scottish Auction: became silent partner of '" + sc.title + "'", 0);
-          news(s, sc.partner, "is the silent partner of '" + sc.title + "'");
-        }
-        s.events.push({ type: 'scottishWon', scriptId: sc.id, team: sc.team, partner: sc.partner, amt: sc.scottishBid });
-      });
+    scottish(s, rng) {
+      closeAll(s, rng);
       goto(s, 'shopping');
     },
 
@@ -605,6 +661,6 @@
     return bad;
   }
 
-  return { init, act, advance, view, allReady, ratingOf, budgetOf, filmProfit, directorCut, teamProfit, standings, invariants,
+  return { init, act, advance, tick, isOpen, allClosed, auctionScripts, hiddenFrom, label, view, allReady, ratingOf, budgetOf, filmProfit, directorCut, teamProfit, standings, invariants,
     quality, reliability, castNames, topBid, rankedBids, directorAsk, equityText, money, scriptById, ownedBy, castOf, crewOf, directorOf, marketingCost, buzzOf, isAssembly, isPreview, isRelease, seasonOf };
 });

@@ -7,6 +7,8 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' fill='%23000'/%3E%3Cpath d='M12 3l6 8H6zM12 12l6 8H6z' fill='%23fff'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Righteous&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/original-global.css">
+<link rel="stylesheet" href="assets/css/original-components.css">
 <style>
 /* The original used HerbusBold for titles; that font file was not recovered. If it is installed it is used, otherwise Righteous stands in.
    To ship it: put Herbus-Bold.otf in assets/fonts/ and add  url(assets/fonts/Herbus-Bold.otf)  to the src below. */
@@ -17,8 +19,6 @@ html, body { margin:0; padding:0; background:#000; color:#fff; font-family:'Spac
 h1,h2,h3,h4 { font-family:HerbusBold, Righteous, 'Space Mono', sans-serif; font-weight:400; margin:15px 0; letter-spacing:2px; }
 .title-font { font-family:HerbusBold, Righteous, 'Space Mono', sans-serif; letter-spacing:2px; }
 p { font-size:.8em; }
-button { cursor:pointer; border:1px solid grey; color:#fff; background:#000; border-radius:3em; font-family:inherit; font-size:.85em; padding:6px 16px; }
-button:hover:not(:disabled) { background:#fff; color:#000; }
 button:disabled { color:#555; border-color:#444; cursor:not-allowed; }
 input, select { font-family:inherit; font-size:.9em; background:#000; color:#fff; border:1px solid #888; border-radius:3em; padding:4px 10px; }
 input[type=number]::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
@@ -87,11 +87,6 @@ svg.g { width:1.25em; height:1.25em; vertical-align:middle; flex:none; }
 svg.hex { width:15px; height:15px; vertical-align:middle; }
 
 /* mystery */
-.myst { display:flex; justify-content:center; flex-wrap:wrap; gap:30px; margin-top:30px; }
-.myst .m { width:min(300px,86vw); border:.75px solid #fff; padding:14px; text-align:center; }
-.myst .m .q { font-size:2.4em; color:#fff; margin:6px 0; font-family:HerbusBold, Righteous, sans-serif; }
-.results { display:flex; justify-content:center; flex-wrap:wrap; gap:36px; margin-top:20px; }
-.results .r { width:min(230px,80vw); text-align:center; }
 .poster { position:relative; width:100%; aspect-ratio:300/424; background:#111 center/cover no-repeat; border:.75px solid #fff; }
 .poster .badges { position:absolute; left:0; bottom:0; display:flex; }
 .poster .badges span { width:26px; height:26px; display:flex; align-items:center; justify-content:center; }
@@ -117,12 +112,6 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
 .stat svg { width:14px; height:14px; vertical-align:middle; margin-right:3px; }
 .conf { display:inline-block; width:110px; height:11px; vertical-align:middle; position:relative; background:linear-gradient(90deg,#0068ff,#b1b1b1 50%,#ff2500); }
 .conf i { position:absolute; top:2px; height:7px; background:linear-gradient(90deg,transparent 1%,#fff 25%,#fff 75%,transparent); }
-.chat { flex:1; overflow-y:auto; font-size:.8em; display:flex; flex-direction:column; gap:6px; padding:4px 2px; max-height:230px; }
-.chat .me, .chat .them { display:inline-block; padding:5px 14px; border-radius:1em; max-width:70%; }
-.chat .me { background:#fff; color:#000; align-self:flex-end; } .chat .them { background:#808080; align-self:flex-start; }
-.offer { border:1.5px solid grey; border-radius:3em; padding:10px 16px; font-size:.8em; display:flex; flex-wrap:wrap; gap:6px 8px; align-items:center; }
-.offer input { width:60px; text-align:center; } .offer button.go2 { background:#fff; color:#000; font-weight:700; }
-.offer button.go2:disabled { background:#444; color:#999; }
 .film { border:1.5px solid #fff; padding:8px 10px; margin-bottom:14px; }
 .film.sel { box-shadow:0 0 0 2px #fff inset; }
 .film .t { font-family:HerbusBold, Righteous, sans-serif; font-size:1.5em; letter-spacing:2px; }
@@ -188,7 +177,6 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
 .tcols { display:flex; gap:10px; align-items:flex-start; }
 .tcol { flex:1; min-width:0; max-height:250px; overflow-y:auto; }
 .tarrow { align-self:center; font-size:1.6em; color:#aaa; }
-.chat .me button, .chat .them button { font-size:.85em; padding:2px 10px; }
 /* the news: what every studio is doing, and saying */
 #ticker { position:fixed; left:0; right:0; bottom:0; z-index:20; background:#000; border-top:.75px solid grey; display:flex; gap:18px; align-items:center; padding:8px 14px; font-size:.72em; white-space:nowrap; overflow:hidden; }
 #ticker .tk-l { flex:none; border:.75px solid #fff; border-radius:2em; padding:0 9px; }
@@ -204,6 +192,55 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
   .side { position:static; width:auto; text-align:center; } .blurb { margin:auto; }
 }
 @media (max-width: 560px) { .grid { grid-template-columns:1fr; } .cols { flex-wrap:wrap; } }
+/* ── built on the original's CSS (assets/css/original-*.css) ── */
+:root { --color:#22d3e0; }                                  /* the original's button hover glow reads --color */
+.dim { font-size:.75em; color:#8a8a8a; }
+.hint { font-size:.74em; color:#aaa; min-height:15px; text-align:center; }
+/* the phase ring: the original's dashed circle and orbiting dot */
+.ring .circle { left:5px; top:-10px; }
+.ring .progress-ring__circle { transition:stroke-dashoffset .25s linear; }
+/* hexagons: a mystery movie is its rating, and (while open) a timer ring round it */
+.hexs { position:relative; width:100px; height:114px; margin:12px 22px; cursor:pointer; vertical-align:top; transition:transform .25s, opacity .5s, filter .4s; }
+.hexs:hover:not(.closed) { transform:translateY(-3px); }
+.hexs .hexring { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+.hexs .hexring [data-ring] { filter:drop-shadow(0 0 3px rgba(255,255,255,.7)); }
+.hexs > div { position:absolute; inset:0; margin:0 !important; display:flex; align-items:center; justify-content:center; font-size:1.35em; }
+.hexs.sel { filter:drop-shadow(0 0 10px rgba(255,255,255,.55)); }
+.hexs.closed { opacity:.4; cursor:default; }
+.hexs.fresh { animation:hexIn .7s cubic-bezier(.2,.9,.3,1.2) both; }
+@keyframes hexIn { from { opacity:0; transform:scale(.4) rotate(-25deg); } to { opacity:1; transform:none; } }
+.auction .mybox { min-height:84px; display:flex; flex-direction:column; align-items:center; gap:6px; }
+.auction input.svelte-1j8xc5h { border-bottom:1px solid #fff; width:130px; padding:6px 0; }
+.confirmed.svelte-1j8xc5h:not(.fresh) { animation:none; opacity:.6; transform:translateY(-15px); }
+/* results: only hexagon, winner and bid; each pops in after the last */
+.results .rwrap { animation:popIn .6s cubic-bezier(.2,.9,.3,1.2) both; }
+@keyframes popIn { from { opacity:0; transform:scale(.5); } to { opacity:1; transform:none; } }
+.results .bid.svelte-1nlw3im { display:flex; align-items:center; justify-content:center; gap:5px; height:26px; margin-top:6px; animation:none; }
+.bid svg { width:13px; height:13px; flex:none; }
+.left .bid.svelte-1nlw3im { display:flex; align-items:center; gap:4px; font-size:.78em; height:24px; }
+/* a redraw must not replay animations: only new things (.fresh) animate */
+.bid.svelte-1nlw3im:not(.fresh) { animation:none; }
+.results .bid.svelte-1nlw3im.fresh { animation:none; }
+.owner.svelte-1pd0inp:not(.fresh) { animation:none; }
+.wrapper.svelte-1pd0inp.fade.settled { animation:none; opacity:.65; }
+.script.svelte-1cwgam3.fresh { animation:cardIn .6s ease both; }
+@keyframes cardIn { from { opacity:0; transform:translateY(14px) scale(.97); } to { opacity:1; transform:none; } }
+.timer.svelte-1pd0inp { box-shadow:0 0 6px rgba(255,255,255,.6); }
+.chat .row .them:not(.fresh), .chat .row .you:not(.fresh) { animation:none !important; }
+/* the chat sits in the detail panel */
+.shop .detail .chat { max-height:250px; overflow-y:auto; margin:4px 0; }
+.shop .detail .chat.offerwrap { overflow:visible; max-height:none; }
+.chat .empty { color:#999; text-align:center; padding:30px 0; }
+.chat .row.them { display:flex; align-items:center; margin-bottom:5px; }
+.chat .status { opacity:.75; }
+.chat .say { opacity:.8; margin-top:2px; }
+.chat button { font-size:.9em; padding:2px 10px; }
+.chat .row.offer { text-align:left; }
+.chat select.svelte-h298a { width:auto; min-width:92px; }
+.chat input.svelte-h298a[type=number], .chat input.svelte-1gwczwk[type=number] { width:44px; text-align:center; border-bottom:1px solid #888; }
+.chat input.svelte-h298a[type=text] { border-bottom:1px solid #888; }
+button, input, select, textarea { font-family:'Space Mono','Courier New',monospace; }
+.chat select.equity { width:46px !important; min-width:0 !important; padding:4px 2px !important; text-align:center; }
 </style>
 </head>
 <body>
@@ -279,22 +316,35 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
 
   // ── the game ───────────────────────────────────────────────────────────────
   const ME = 0;
-  const SECS = { mystery: 45, scottish: 80, shopping: 120, assembly: 70, preview: 6 };
+  // TIMING AND PSYCHOLOGY (the reasons are written out in DESIGN.md). The two auctions are paced by the engine's own clock,
+  // movie by movie; every other phase has one plain countdown, and a READY button to end it early.
+  const SECS = { shopping: 120, assembly: 70, preview: 6 };
+  const AFTER_LAST_CLOSE = 1800;                  // a beat to see the last movie close before the next screen
   let S = null;                                   // the true state; the screen only ever shows H.view(S, ME)
   let cfgUI = { teams: 4, timers: true };
   let ui = {};
-  let timer = null;                               // { end, total, label }
+  let timer = null;                               // { end, total, label }: the phase countdown outside the auctions
   let hold = null;                                // a screen shown a little longer: { until, season, week, events }
   let toastEl = null;
+  let clockAt = 0;                                // performance.now() when S.clock was last advanced
+  let closedAt = null;                            // when the last movie closed
+  const shownFrac = {};                           // what each timer bar currently shows, so it can ease back up
 
   function newGame() {
     const fixed = parseInt(new URLSearchParams(location.search).get('seed'), 10);      // ?seed=N replays the same deal
-    S = H.init({ teams: cfgUI.teams, mysteryCount: Math.max(3, cfgUI.teams), scottishCount: cfgUI.teams * 5, bids: 12 }, { seed: Number.isInteger(fixed) ? fixed >>> 0 : (Math.random() * 4294967295) >>> 0, humans: [ME] });
-    ui = { tab: 'directors', dir: null, film: null, pick: null, err: '', typed: {} };
-    timer = null; hold = null;
+    S = H.init({ teams: cfgUI.teams, mysteryCount: Math.max(3, cfgUI.teams), scottishCount: cfgUI.teams * 5, bids: 12, timing: { paced: cfgUI.timers } },
+      { seed: Number.isInteger(fixed) ? fixed >>> 0 : (Math.random() * 4294967295) >>> 0, humans: [ME] });
+    ui = { tab: 'directors', dir: null, film: null, pick: null, err: '', seen: {}, fresh: [], reveal: {}, hire: {}, mysel: null, bidAt: {} };
+    timer = null; hold = null; clockAt = performance.now(); closedAt = null;
+    Object.keys(shownFrac).forEach(k => { delete shownFrac[k]; });
     render();
   }
   const V = () => H.view(S, ME);
+  const paced = () => !!S && S.config.timing.paced && (S.phase === 'mystery' || S.phase === 'scottish');
+  const nowClock = () => (paced() ? S.clock + (performance.now() - clockAt) : S.clock);
+  const announced = () => H.auctionScripts(S).filter(x => S.clock >= x.opensAt);
+  // New things animate in once; a redraw must not replay every animation. isFresh(key) is true the first time it is asked.
+  function isFresh(key) { if (ui.seen[key]) return false; ui.fresh.push(key); return true; }
 
   function toast(msg) {
     if (toastEl) toastEl.remove();
@@ -309,6 +359,8 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
   function enter(phase) {                                 // called whenever a phase begins
     const k = H.isAssembly(phase) ? 'assembly' : H.isPreview(phase) ? 'preview' : phase;
     timer = cfgUI.timers && SECS[k] ? { end: Date.now() + SECS[k] * 1000, total: SECS[k] * 1000, label: D.PHASE_LABEL[phase] } : null;
+    clockAt = performance.now(); closedAt = null;
+    if (phase === 'mystery') ui.mysel = null;
     if (phase === 'shopping') { ui.tab = 'directors'; ui.dir = null; ui.film = null; }
     if (H.isAssembly(phase)) { ui.film = null; ui.pick = null; }
   }
@@ -332,17 +384,45 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
     }
     if (S.phase === 'welcome' || S.phase === 'gameOver') return;
     if (H.isRelease(S.phase)) { go(); return; }           // run the next weekend
-    // bots act a little at a time so the auctions, the hiring and the trading feel alive: one move per studio per tick
-    if (S.phase === 'scottish' || S.phase === 'mystery' || S.phase === 'shopping' || H.isAssembly(S.phase)) {
-      let moved = false;
-      S.teams.forEach(t => { if (!t.human) { const a = B.next(S, t.id); if (a) { try { S = H.act(S, t.id, a); if (a.type !== 'ready') moved = true; } catch (e) { /* skip */ } } } });
-      if (moved) render();
+    let changed = false;
+    if (paced()) {                                        // the auction clock: movies are announced, timers fall, movies close
+      const t = performance.now(), before = announced().length + ':' + H.auctionScripts(S).filter(x => x.closed).length;
+      S = H.tick(S, t - clockAt); clockAt = t;
+      if (before !== announced().length + ':' + H.auctionScripts(S).filter(x => x.closed).length) changed = true;
     }
+    ui.beat = (ui.beat || 0) + 1;
+    if (ui.beat % 2 === 0 && (S.phase === 'scottish' || S.phase === 'mystery' || S.phase === 'shopping' || H.isAssembly(S.phase))) {
+      // the bots move a little at a time (one move per studio per half second) so bidding, hiring and trading feel live
+      S.teams.forEach(t => { if (!t.human) { const a = B.next(S, t.id); if (a) { try { S = H.act(S, t.id, a); if (a.type !== 'ready') changed = true; } catch (e) { /* skip */ } } } });
+    }
+    if (changed) render();
+    if (paced() && H.allClosed(S)) {                      // the last movie has closed: a beat, then on to the next screen
+      if (closedAt == null) closedAt = now; else if (now - closedAt > AFTER_LAST_CLOSE) { closedAt = null; go(); return; }
+    } else closedAt = null;
     if (timer && now >= timer.end) { go(); return; }
     renderTimerOnly();
   }
-  setInterval(tick, 600);
-  setInterval(() => { if (timer) renderTimerOnly(); }, 250);
+  setInterval(tick, 250);
+
+  // The timer bars and hexagon rings move every frame, outside the redraw, so they glide: they fall in real time and, when a bid
+  // refills them, ease back up instead of snapping.
+  function frame() {
+    if (paced()) {
+      const c = nowClock(), win = S.config.timing[S.phase === 'mystery' ? 'mystery' : 'scottish'].windowMs;
+      document.querySelectorAll('[data-timer],[data-ring]').forEach(el => {
+        const id = el.dataset.timer || el.dataset.ring, sc = S.scripts.find(x => x.id === id);
+        if (!sc) return;
+        const target = sc.closed ? 0 : Math.max(0, Math.min(1, (sc.deadline - c) / win));
+        let cur = shownFrac[id] == null ? target : shownFrac[id];
+        cur = target > cur + 0.01 ? cur + (target - cur) * 0.2 : target;
+        shownFrac[id] = cur;
+        if (el.dataset.timer) el.style.width = (cur * 100).toFixed(2) + '%';
+        else el.setAttribute('stroke-dashoffset', ((1 - cur) * 100).toFixed(2));
+      });
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
 
   // ── screens ────────────────────────────────────────────────────────────────
   function seasonsTable(v) {
@@ -355,13 +435,19 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
     return '<div class="chips">' + v.teams.slice().sort((a, b) => st[b.id] - st[a.id]).map(t =>
       '<span class="chip' + (t.id === ME ? ' me' : '') + '" style="background:' + teamOf(t.id).hex + '">' + tglyph(t.id) + m$(st[t.id]) + '</span>').join('') + '</div>';
   }
+  // The phase ring: the original's dashed circle with a dot that travels round it (.progress-ring__circle / .circle / .dot).
   function ringHtml(label, sub, frac) {
-    const R = 52, C = 2 * Math.PI * R;
-    return '<div class="ring" id="ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="' + R + '" fill="none" stroke="#fff" stroke-width="1" stroke-dasharray="' + (C * Math.max(0, Math.min(1, frac))).toFixed(1) + ' ' + C.toFixed(1) + '" transform="rotate(-90 60 60)"/></svg>' +
+    const f = Math.max(0, Math.min(1, frac)), R = 56;
+    return '<div class="ring" id="ring"><svg viewBox="0 0 120 120"><circle class="progress-ring__circle svelte-1gf06yk" cx="60" cy="60" r="' + R + '" fill="none" stroke="#fff" stroke-width="1.2" stroke-dashoffset="' + ((1 - f) * 30).toFixed(1) + '"/></svg>' +
+      '<div class="circle svelte-1gf06yk" style="--degrees:' + (360 * (1 - f)).toFixed(1) + 'deg"><div class="dot svelte-1gf06yk"></div></div>' +
       '<div class="txt"><div>' + esc(label) + '</div><div>' + esc(sub) + '</div></div></div>';
   }
   function timerRing(v) {
     const label = hold ? D.PHASE_LABEL[hold.phase] : D.PHASE_LABEL[v.phase];
+    if (paced()) {                                        // in the auctions the ring counts the movies closed, not seconds
+      const list = H.auctionScripts(v), closed = list.filter(x => x.closed).length;
+      return ringHtml(label, closed + '/' + list.length + ' CLOSED', 1 - closed / Math.max(1, list.length));
+    }
     if (!timer) return ringHtml(label, '', 1);
     const left = Math.max(0, timer.end - Date.now());
     return ringHtml(label, Math.ceil(left / 1000) + 's', left / timer.total);
@@ -389,6 +475,7 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
     else html = seasonRing(v);
     $('#stage').innerHTML = html;
     bind(v);
+    ui.fresh.forEach(k => { ui.seen[k] = true; }); ui.fresh = [];
     renderTicker(v);
     ['chat', 'tchat'].forEach(id => { const c = document.getElementById(id); if (c) c.scrollTop = c.scrollHeight; });
     if (keep) { const el = document.querySelector('[data-keep="' + keep.k + '"]'); if (el) { el.value = keep.val; el.focus(); try { el.setSelectionRange(keep.pos, keep.pos); } catch (e) { /* number inputs */ } } }
@@ -413,60 +500,88 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
       '<button class="go" id="start">START</button></div>';
   }
 
+  // ── the auctions ───────────────────────────────────────────────────────────
+  // A hexagon is a mystery movie: its rating inside (the number the original shows) and, while it is open, an outer ring that is its
+  // timer. Nothing else about the movie is shown. The ring falls with time and is refilled by any bid (nobody sees the amount).
+  const HEX_OUT = 'M50 2 L97 29 L97 85 L50 112 L3 85 L3 29 Z', HEX_IN = 'M50 13 L87.6 34.6 L87.6 79.4 L50 101 L12.4 79.4 L12.4 34.6 Z';
+  function hexEl(sc, o) {
+    o = o || {};
+    const num = String(sc.rating / 10);                                    // the original prints rating / 10 as it is: 6.2, 8
+    return '<div class="script svelte-zy2jbs hexs' + (o.sel ? ' sel' : '') + (o.closed ? ' closed' : '') + (o.fresh ? ' fresh' : '') + '"' + (o.id ? ' data-hex="' + sc.id + '"' : '') + '>' +
+      '<svg class="hexring" viewBox="0 0 100 114"><path d="' + HEX_IN + '" fill="' + (o.sel ? 'rgba(255,255,255,.1)' : 'none') + '" stroke="rgba(255,255,255,.55)" stroke-width="1.4"/>' +
+      '<path d="' + HEX_OUT + '" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="1"/>' +
+      (o.ring ? '<path d="' + HEX_OUT + '" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="0" data-ring="' + sc.id + '"/>' : '') + '</svg>' +
+      '<div class="svelte-zy2jbs">' + num + '</div></div>';
+  }
   function bidsLeft(v) { return '<div class="remaining">BIDS REMAINING: ' + v.teams[ME].bids + '</div>'; }
   function head2(v) { return header(v) + chips(v) + '<div class="note' + (ui.err ? ' err' : '') + '">' + esc(ui.err || '') + '</div>'; }
+  function readyBtn(v) { return paced() ? '' : '<div class="center" style="margin-top:18px"><button id="ready">' + (v.teams[ME].ready ? 'READY ✓' : 'READY') + '</button></div>'; }
 
   function mystery(v) {
-    const mine = v.mystery.bids[ME] || {};
-    return head2(v) + '<div class="center" style="font-size:.85em;color:#cfcfcf">Sealed bids on scripts you cannot see. Highest bid wins and pays its own bid. Each bid spends one of your ' + v.config.bids + ' bids; skipping saves them for the open auction.</div>' +
-      '<div class="myst">' + v.scripts.filter(x => x.pool === 'mystery').map(sc =>
-        '<div class="m"><div class="title-font" style="font-size:1.1em">' + esc(sc.title.toUpperCase()) + '</div><div class="meta" style="margin:8px 0">' + glyph(sc.genre) + ' ' + esc(sc.genre.toUpperCase()) + '</div>' +
-        '<div class="q">?</div><div style="font-size:.8em;color:#bbb">' + HEX + ' ?.? &nbsp; ' + BOLT + ' ?.?</div>' +
-        '<div style="margin-top:12px"><input data-keep="my-' + sc.id + '" data-mybid="' + sc.id + '" type="number" min="1" max="' + v.config.maxBid + '" placeholder="TYPE BID" value="' + (mine[sc.id] != null ? mine[sc.id] : '') + '" style="width:120px;text-align:center"></div>' +
-        '<div class="hint">' + (mine[sc.id] != null ? 'your sealed bid: ' + m$(mine[sc.id]) : '&nbsp;') + '</div></div>').join('') + '</div>' +
-      bidsLeft(v) + '<div class="center" style="margin-top:18px"><button id="ready" ' + (v.teams[ME].ready ? 'class="pill on"' : '') + '>' + (v.teams[ME].ready ? 'READY ✓' : 'READY') + '</button></div>';
+    const list = H.auctionScripts(v).filter(x => v.clock >= x.opensAt);        // announced so far: they arrive one at a time
+    const open = list.filter(x => !x.closed);
+    let cur = list.find(x => x.id === ui.mysel);
+    if (!cur || (cur.closed && open.length)) { cur = open[open.length - 1] || list[list.length - 1]; ui.mysel = cur && cur.id; }
+    const mine = (v.mystery.bids[ME] || {});
+    const done = cur && mine[cur.id] != null;
+    const confirm = done ? '<div class="confirmed svelte-1j8xc5h' + (isFresh('ybid:' + cur.id + ':' + mine[cur.id]) ? ' fresh' : '') + '">YOU BID $' + mine[cur.id] + 'M</div>' : '';
+    const box = !cur ? '' : cur.closed ? '<div class="hint">CLOSED</div>' :
+      confirm + '<input class="svelte-1j8xc5h" id="mybid" data-keep="mybid" type="number" min="0" placeholder="TYPE BID">';
+    return head2(v) + '<div class="auction svelte-1j8xc5h" style="margin-top:7vh"><div class="scripts svelte-1j8xc5h">' +
+      list.map(sc => hexEl(sc, { id: true, sel: sc.id === ui.mysel, closed: sc.closed, ring: paced() && !sc.closed, fresh: isFresh('hex:' + sc.id) })).join('') +
+      '</div><div class="wrapper svelte-1j8xc5h"><div class="mybox">' + box + '</div></div></div>' + bidsLeft(v) +
+      '<div class="center dim" style="margin-top:10px">' + (paced() ? 'Movies are announced one at a time. Click one, type a bid.' : 'Click a hexagon, type a bid.') + '</div>' + readyBtn(v);
   }
 
+  // Results: the hexagons again, and under each who won it and at what bid. That is all. The film itself stays its buyer's secret.
   function mysteryResults(v) {
-    const won = v.events.length ? v.events : [];
     const list = v.scripts.filter(x => x.pool === 'mystery');
-    return head2(v) + '<h3 class="center" style="font-size:1.6em">MYSTERY AUCTION RESULTS</h3><div class="results">' + list.map(sc => {
-      const owner = sc.team;
-      return '<div class="r"><div class="poster" style="background-image:url(\'' + posterUrl(sc) + '\')">' + (owner != null ? '<div class="badges"><span style="background:' + teamOf(owner).hex + '">' + tglyph(owner) + '</span></div>' : '') + '</div>' +
-        '<div class="title-font" style="margin:8px 0 2px">' + esc(sc.title) + '</div><div style="font-size:.78em;color:#ccc">' + glyph(sc.genre) + ' ' + esc(sc.genre) + ' &nbsp;' + HEX + ' ' + (sc.rating / 10).toFixed(1) + ' &nbsp;' + BOLT + ' ' + (sc.buzz / 10).toFixed(1) + '</div>' +
-        '<div style="margin-top:6px;font-size:.85em">' + (owner != null ? '<b style="color:' + teamOf(owner).hex + '">' + esc(v.teams[owner].name) + '</b> won for ' + m$(sc.mysteryBid) : 'no bids: moves to the open auction') + '</div></div>';
+    return head2(v) + '<div class="results svelte-1chgsyc" style="margin-top:9vh">' + list.map((sc, i) => {
+      const win = sc.team != null;
+      return '<div class="result svelte-1chgsyc"><div class="rwrap" style="animation-delay:' + (i * 0.4) + 's">' + hexEl(sc, { closed: !win }) +
+        (win ? '<div class="bid svelte-1nlw3im" style="background:' + teamOf(sc.team).hex + ';color:#000;border-color:' + teamOf(sc.team).hex + '">' + tglyph(sc.team) + ' $' + sc.mysteryBid + 'M</div>' : '<div class="bid svelte-1nlw3im" style="color:#888">NO BIDS</div>') + '</div></div>';
     }).join('') + '</div><div class="center" style="margin-top:26px"><button class="go" id="next">CONTINUE</button></div>';
   }
 
+  // The open auction: one card per movie, built on the original's component. Its top bar is the movie's timer (white, falling,
+  // refilled by a bid) until it closes; then the winner's colour floods in. Closed cards fade.
   function equityBar(sc, v) {
     const ranked = v.phase === 'scottish' && sc.team == null ? H.rankedBids(v, sc.id) : null;
     let colors = [];
     if (sc.team != null) colors = sc.partner != null ? [sc.team, sc.partner] : [sc.team];
     else if (ranked && ranked.length) colors = ranked.slice(0, 2).map(b => b.team);
-    return '<div class="eq">' + Array.from({ length: 10 }, (_, i) => {
+    return '<div class="equities svelte-err36p">' + Array.from({ length: 10 }, (_, i) => {
       const c = colors.length === 0 ? null : colors.length === 1 ? colors[0] : (i < 5 ? colors[0] : colors[1]);
-      return '<i style="' + (c != null ? 'background:' + teamOf(c).hex + ';border-color:' + teamOf(c).hex : '') + '"></i>';
+      return '<div class="equity svelte-err36p" style="' + (c != null ? 'background:' + teamOf(c).hex : 'border:1px solid #777;height:11px') + '"></div>';
     }).join('') + '</div>';
   }
   function bidCells(sc, v) {
-    const ranked = H.rankedBids(v, sc.id).slice(0, 3);
-    if (!ranked.length) return '<div class="cell rest" style="min-height:58px"></div>';
-    return ranked.map((b, i) => '<div class="cell ' + (i === 0 ? 'lead' : '') + '" style="background:' + teamOf(b.team).hex + '">' + tglyph(b.team) + m$(b.amt) + '</div>').join('');
+    const ranked = H.rankedBids(v, sc.id).slice(0, 3).reverse();         // column-reverse in the original: the top bid sits on top
+    return ranked.map(b => {
+      const top = b === H.rankedBids(v, sc.id)[0];
+      return '<div class="bid svelte-1nlw3im' + (isFresh('bidc:' + sc.id + ':' + b.n) ? ' fresh' : '') + '" style="background:' + teamOf(b.team).hex + ';color:#000;border-color:' + teamOf(b.team).hex + ';' + (top ? 'font-weight:700' : '') + '">' + tglyph(b.team) + ' $' + b.amt + 'M</div>';
+    }).join('');
   }
-  function scriptCard(sc, v, bidding) {
-    const top = bidding ? H.rankedBids(v, sc.id)[0] : null;
-    const lead = top ? teamOf(top.team).hex : '#fff';
-    const winning = top && top.team === ME;
-    const dim = bidding && !winning && top;
-    return '<div class="card ' + (dim ? 'out' : '') + '" style="--lead:' + lead + '"><div class="line"></div><div class="box"><div class="bids">' + bidCells(sc, v) + '</div><div class="main">' +
-      '<div class="t">' + esc(sc.title.toUpperCase()) + '</div><div class="meta">' + glyph(sc.genre) + ' ' + esc(sc.genre.toUpperCase()) + ' &nbsp;' + HEX + ' ' + (sc.rating / 10).toFixed(1) + ' &nbsp;' + BOLT + ' ' + (sc.buzz / 10).toFixed(1) + '</div>' + equityBar(sc, v) + '</div></div>' +
-      (bidding ? '<input class="bid" data-keep="bid-' + sc.id + '" data-bid="' + sc.id + '" type="number" min="1" placeholder="TYPE BID"><div class="hint">' + (winning ? 'you lead at ' + m$(top.amt) : top ? 'beat ' + m$(top.amt) + ' to take the lead' : '&nbsp;') + '</div>' : '') + '</div>';
+  function scriptCard(sc, v) {
+    const ranked = H.rankedBids(v, sc.id), top = ranked[0], winning = top && top.team === ME;
+    const closed = sc.closed;
+    let bar;
+    if (closed && sc.team != null) bar = '<div class="owner svelte-1pd0inp' + (isFresh('own:' + sc.id) ? ' fresh' : '') + '" style="background-color:' + teamOf(sc.team).hex + ';box-shadow:0 0 7px ' + teamOf(sc.team).hex + '"></div>';
+    else if (closed) bar = '<div class="timer svelte-1pd0inp" style="width:0%"></div>';
+    else if (paced()) bar = '<div class="timer svelte-1pd0inp" data-timer="' + sc.id + '" style="width:100%"></div>';
+    else bar = top ? '<div class="owner svelte-1pd0inp" style="background-color:' + teamOf(top.team).hex + ';box-shadow:0 0 7px ' + teamOf(top.team).hex + '"></div>' : '<div class="timer svelte-1pd0inp" style="width:100%"></div>';
+    return '<div class="script svelte-1cwgam3' + (isFresh('card:' + sc.id) ? ' fresh' : '') + '" data-card="' + sc.id + '"><div class="wrapper svelte-1pd0inp ' + (closed ? 'fade' + (isFresh('cl:' + sc.id) ? '' : ' settled') : 'selectable') + '">' +
+      '<div class="owner-wrapper svelte-1pd0inp">' + bar + '</div>' +
+      '<div class="left svelte-1pd0inp"><div class="bids svelte-1pd0inp">' + bidCells(sc, v) + '</div></div>' +
+      '<div class="center svelte-1pd0inp"><div class="script svelte-1pd0inp' + (closed ? ' over' : '') + '"><h1 class="svelte-1pd0inp">' + esc(sc.title.toUpperCase()) + '</h1>' +
+      '<div class="detail svelte-1pd0inp">' + glyph(sc.genre) + ' ' + esc(sc.genre.toUpperCase()) + ' &nbsp;' + HEX + ' ' + (sc.rating / 10) + ' &nbsp;' + BOLT + ' ' + (sc.buzz / 10) + '</div>' + equityBar(sc, v) + '</div></div>' +
+      (closed ? '' : '<input class="svelte-1pd0inp" data-keep="bid-' + sc.id + '" data-bid="' + sc.id + '" type="number" min="0" placeholder="TYPE BID">') +
+      '<div class="hint">' + (closed ? (sc.team != null ? esc(v.teams[sc.team].name) + ' bought it for ' + m$(sc.scottishBid) : 'unsold') : winning ? 'you lead at ' + m$(top.amt) : top ? 'beat ' + m$(top.amt) + ' to take the lead' : '&nbsp;') + '</div></div></div>';
   }
   function scottish(v) {
-    const open = v.scripts.filter(x => x.team == null && (x.pool === 'scottish' || x.unsoldMystery));
-    return head2(v) + '<div class="center" style="font-size:.85em;color:#cfcfcf">Open bidding. Top bid owns the script and pays it; second place becomes a silent partner at no cost. Every bid must beat the last and spends one bid.</div>' +
-      '<div class="grid">' + open.map(sc => scriptCard(sc, v, true)).join('') + '</div>' + bidsLeft(v) +
-      '<div class="center" style="margin-top:18px"><button id="ready">' + (v.teams[ME].ready ? 'READY ✓' : 'READY') + '</button></div>';
+    const list = H.auctionScripts(v).filter(x => v.clock >= x.opensAt);        // announced so far
+    return head2(v) + '<div class="center dim">' + (paced() ? 'Movies are announced one at a time. Each bid sends its timer back to full; when it runs out the top bid wins and second place becomes a silent partner.' : 'Open bidding. Top bid owns the script and pays it; second place becomes a silent partner at no cost.') + '</div>' +
+      '<div class="scripts svelte-1cwgam3">' + list.map(sc => scriptCard(sc, v)).join('') + '</div>' + bidsLeft(v) + readyBtn(v);
   }
 
   // talent
@@ -516,7 +631,34 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
     return head2(v) + tabs +'<div class="shop"><div class="list">' + list + '</div><div class="detail">' + detail + '</div><div class="films"><div class="center" style="margin-bottom:8px;font-size:.8em;color:#ccc">YOUR FILMS</div>' + films + '</div></div>' +
       '<div class="center" style="margin-top:20px"><button id="ready">' + (v.teams[ME].ready ? 'READY ✓' : 'READY') + '</button></div>';
   }
+  // ── the chat ───────────────────────────────────────────────────────────────
+  // The original's component: their bubbles are grey with an avatar, yours are white, a reply is preceded by typing dots, and the
+  // OFFER row is a pill with the sentence you are proposing. A reply is held back a beat ("timeToConsider" in the original) so the
+  // other side seems to think; the dots are that beat.
+  const THINK_MS = 900;
+  const voiceOf = name => D.VOICES[['en', 'fr', 'jp', 'ko', 'terse'][hash(name) % 5]];
+  function revealed(key, msgs) {
+    const r = ui.reveal[key] || (ui.reveal[key] = { n: msgs.length, t: null });     // history shows at once; only new replies are staged
+    if (r.n > msgs.length) r.n = msgs.length;
+    while (r.n < msgs.length && msgs[r.n].from === 'you') r.n++;
+    const typing = r.n < msgs.length;
+    if (typing && !r.t) r.t = setTimeout(() => { r.t = null; r.n++; render(); }, window.__hollywoodFast ? 60 : THINK_MS);
+    return { shown: msgs.slice(0, r.n), typing };
+  }
+  function chatBox(c, id, key, msgs, img) {
+    const r = revealed(key, msgs);
+    const bubble = (m, i) => {
+      const f = isFresh('msg:' + key + ':' + i) ? ' fresh' : '';
+      return m.from === 'you' ? '<div class="row you ' + c + '"><div class="you ' + c + f + '">' + m.html + '</div></div>'
+        : '<div class="row them ' + c + '"><img class="' + c + '" src="' + img + '" alt=""><div class="them ' + c + f + '">' + m.html + '</div></div>';
+    };
+    return '<div class="chat ' + c + '" id="' + id + '">' + (msgs.length ? r.shown.map(bubble).join('') : '<div class="empty">NO OFFERS YET</div>') +
+      (r.typing ? '<div class="row them ' + c + '"><img class="' + c + '" src="' + img + '" alt=""><div class="them ' + c + '"><div class="typing ' + c + '"></div></div></div>' : '') + '</div>';
+  }
+  const opt = (v, text, sel) => '<option value="' + esc(v) + '"' + (sel ? ' selected' : '') + '>' + esc(text) + '</option>';
+
   function directorDetail(v, owned) {
+    const C = 'svelte-1gwczwk';
     const d = D.DIRECTORS.find(x => x.id === ui.dir);
     if (!d) return '<div style="margin:auto;color:#ccc;font-size:.85em">Pick a director.</div>';
     const key = ME + '|' + d.id;
@@ -527,62 +669,71 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
     const lastCounter = chat.length && chat[chat.length - 1].type === 'counter' ? chat[chat.length - 1] : null;
     const rel = H.reliability(d);
     const sc = sel ? v.scripts.find(x => x.id === sel) : null;
+    const msgs = chat.map(c => ({ from: c.from === 'you' ? 'you' : 'them', html: c.from === 'you'
+      ? (c.type === 'accept' ? 'Deal: ' : 'Will you direct for ') + m$(c.amt) + (c.equity ? ' and ' + c.equity / 10 + ' share' + (c.equity === 10 ? '' : 's') : '') + (c.type === 'accept' ? '' : '?') : esc(c.text || c.type) }));
     return '<div class="who"><div class="big"><img src="' + avatar(d.name) + '" alt=""></div><div><div class="title-font" style="font-size:1.6em">' + esc(d.name.toUpperCase()) + '</div>' +
       '<div class="stat">PREFERRED GENRES ' + d.genres.map(g => glyph(g)).join('') + '<br>CONFIDENCE <span class="conf" title="The film\'s rating can swing this far, up or down, at random"><i style="left:' + (100 - rel) / 2 + '%;width:' + rel + '%"></i></span> &nbsp;' + (slot.slotsLeft + ' of ' + v.config.directorSlots + ' films free') + '</div></div></div>' +
-      '<div class="chat" id="chat">' + (chat.length ? chat.map(c => '<div class="' + (c.from === 'you' ? 'me' : 'them') + '">' + (c.from === 'you' ? (c.type === 'accept' ? 'Deal: ' : 'Will you direct for ') + m$(c.amt) + (c.equity ? ' and ' + c.equity / 10 + ' share' + (c.equity === 10 ? '' : 's') : '') + (c.type === 'accept' ? '' : '?') : esc(c.text || c.type)) + '</div>').join('') : '<div style="color:#999;text-align:center;margin:auto">NO OFFERS YET</div>') + '</div>' +
-      (sel ? '<div class="offer">Will you direct <select data-keep="ofilm" id="ofilm">' + owned.map(f => '<option value="' + f.id + '"' + (f.id === sel ? ' selected' : '') + '>' + esc(f.title) + (f.director ? ' (signed)' : '') + '</option>').join('') + '</select> for $<input id="oamt" data-keep="oamt" type="number" min="1" max="999" placeholder="AMT" value="' + (ui.oamt || '') + '">M and <select id="oeq" data-keep="oeq">' + Array.from({ length: v.config.maxShares + 1 }, (_, i) => '<option value="' + i * 10 + '"' + (String(ui.oeq || 0) === String(i * 10) ? ' selected' : '') + '>' + i + '</option>').join('') + '</select> shares?' +
-        '<button class="go2" id="offer" ' + (sc && sc.director ? 'disabled' : '') + '>OFFER</button>' + (lastCounter ? '<button id="acceptc">ACCEPT ' + m$(lastCounter.amt) + '</button>' : '') + '</div>' +
-        '<div class="stat">' + (sc ? 'Shares are valued at the film\'s rating: ' + (sc.rating / 10).toFixed(1) + ' → 1 share ≈ ' + m$(sc.rating / 10) + '. ' : '') + (d.genres.indexOf(sc.genre) >= 0 ? 'Loves this genre (+25 rating).' : 'Not their genre: costs more and adds nothing.') + '</div>' :
+      chatBox(C, 'chat', 'dir:' + key + ':' + sel, msgs, avatar(d.name)) +
+      (sel ? '<div class="chat ' + C + ' offerwrap"><div class="row you offer ' + C + '">Will you direct <select class="' + C + '" data-keep="ofilm" id="ofilm">' + owned.map(f => opt(f.id, f.title + (f.director ? ' (signed)' : ''), f.id === sel)).join('') + '</select> for $<input class="' + C + '" id="oamt" data-keep="oamt" type="number" min="1" max="999" placeholder="AMT" value="' + (ui.oamt || '') + '">M and <select class="equity ' + C + '" id="oeq" data-keep="oeq">' +
+        Array.from({ length: v.config.maxShares + 1 }, (_, i) => opt(i * 10, String(i), String(ui.oeq || 0) === String(i * 10))).join('') + '</select> shares? <button class="' + C + '" id="offer" ' + (sc && sc.director ? 'disabled' : '') + '>OFFER</button>' + (lastCounter ? ' <button id="acceptc">ACCEPT ' + m$(lastCounter.amt) + '</button>' : '') + '</div></div>' +
+        '<div class="stat">' + (sc ? 'Shares are valued at the film\'s rating: ' + (sc.rating / 10) + ' → 1 share ≈ ' + m$(sc.rating / 10) + '. ' : '') + (d.genres.indexOf(sc.genre) >= 0 ? 'Loves this genre (+25 rating).' : 'Not their genre: costs more and adds nothing.') + '</div>' :
         '<div class="stat">Every film you own has a director. ' + (owned.length ? '' : 'You own no films.') + '</div>');
   }
+
+  // Crew and cast at their listed price: the same chat, with a fixed-price offer. Their reply is a line in their own voice; if the
+  // hire is refused (the cap on cast and crew per film), the engine's reason is what they say.
   function talentDetail(v, owned, tab) {
-    const roster = tab === 'casts' ? D.CAST : D.CREW;
+    const C = 'svelte-1gwczwk', role = tab === 'casts' ? 'cast' : 'crew';
+    const roster = role === 'cast' ? D.CAST : D.CREW;
     const c = roster.find(x => x.id === ui.dir);
-    if (!c) return '<div style="margin:auto;color:#ccc;font-size:.85em">Pick ' + (tab === 'casts' ? 'a cast member' : 'a crew member') + '.</div>';
-    const owners = tab === 'casts' ? v.castTeam : v.crewTeam;
+    if (!c) return '<div style="margin:auto;color:#ccc;font-size:.85em">Pick ' + (role === 'cast' ? 'a cast member' : 'a crew member') + '.</div>';
+    const owners = role === 'cast' ? v.castTeam : v.crewTeam;
     const taken = owners[c.id];
-    const mineTeam = v.teams[ME][tab === 'casts' ? 'cast' : 'crew'];
-    const onFilm = owned.find(sc => sc[tab === 'casts' ? 'cast' : 'crew'] === c.id);
+    const mineTeam = v.teams[ME][role];
+    const onFilm = owned.find(sc => sc[role] === c.id);
+    const films = owned.filter(sc => !sc.released && (!sc[role] || sc[role] === c.id));
+    const sel = ui.hireFilm && films.find(x => x.id === ui.hireFilm) ? ui.hireFilm : (films[0] && films[0].id);
+    const msgs = (ui.hire[c.id] || []).map(m => ({ from: m.from, html: esc(m.text) }));
     let info = '<div class="stat">' + m$(c.price) + ' to hire. ';
-    if (tab === 'casts') info += 'Good in ' + c.goodGenres.map(g => glyph(g) + esc(g)).join(', ') + '; bad in ' + c.badGenres.map(g => glyph(g) + esc(g)).join(', ') + '.<br>A film in a good genre gains 25 rating, a bad genre loses 25; a studio-made cast loses 50. You may hold ' + v.config.maxCastPerScript + ' cast per film you own (' + mineTeam.length + '/' + v.config.maxCastPerScript * owned.length + ').';
-    else info += 'Crew rating +' + (c.rating / 10).toFixed(1) + ' (' + c.rating + ' points). A studio-made crew loses 50. One crew per film you own (' + mineTeam.length + '/' + owned.length + ').';
+    if (role === 'cast') info += 'Good in ' + c.goodGenres.map(g => glyph(g) + esc(g)).join(', ') + '; bad in ' + c.badGenres.map(g => glyph(g) + esc(g)).join(', ') + '.<br>A film in a good genre gains 25 rating, a bad genre loses 25; a studio-made cast loses 50. You may hold ' + v.config.maxCastPerScript + ' cast per film you own (' + mineTeam.length + '/' + v.config.maxCastPerScript * owned.length + ').';
+    else info += 'Crew rating +' + (c.rating / 10) + ' (' + c.rating + ' points). A studio-made crew loses 50. One crew per film you own (' + mineTeam.length + '/' + owned.length + ').';
     info += '</div>';
-    const buy = taken == null ? '<button id="hire">HIRE FOR ' + m$(c.price) + '</button>' : taken === ME ? '<span class="stat">Yours' + (onFilm ? ', on ' + esc(onFilm.title) : '') + '.</span>' : '<span class="stat">Hired by ' + esc(v.teams[taken].name) + '.</span>';
-    const assign = taken === ME ? '<div class="stat">Put them on: ' + owned.filter(sc => !sc.released).map(sc => '<span class="tag ' + (sc[tab === 'casts' ? 'cast' : 'crew'] === c.id ? 'sel' : '') + '" data-put="' + sc.id + '">' + esc(sc.title) + '</span>').join(' ') + '</div>' : '';
-    return '<div class="who"><div class="big"><img src="' + avatar(c.name) + '" alt=""></div><div><div class="title-font" style="font-size:1.6em">' + esc(c.name.toUpperCase()) + '</div>' + (c.fact ? '' : '<div class="stat" style="color:#888">(made up for this rebuild)</div>') + '</div></div>' + info + '<div>' + buy + '</div>' + assign;
+    const head = '<div class="who"><div class="big"><img src="' + avatar(c.name) + '" alt=""></div><div><div class="title-font" style="font-size:1.6em">' + esc(c.name.toUpperCase()) + '</div>' + (c.fact ? '' : '<div class="stat" style="color:#888">(made up for this rebuild)</div>') + '</div></div>' + info;
+    if (taken != null && taken !== ME) return head + '<div class="stat">Hired by ' + esc(v.teams[taken].name) + '. Ask them for ' + (role === 'cast' ? 'a trade' : 'nothing: crew cannot be traded') + (role === 'cast' ? ' in the TRADES tab.' : '.') + '</div>';
+    if (taken === ME) return head + '<div class="stat">Yours' + (onFilm ? ', on ' + esc(onFilm.title) : ', not on a film yet') + '.</div>' + chatBox(C, 'chat', 'hire:' + c.id, msgs, avatar(c.name));
+    return head + chatBox(C, 'chat', 'hire:' + c.id, msgs, avatar(c.name)) +
+      (films.length ? '<div class="chat ' + C + ' offerwrap"><div class="row you offer ' + C + '">Will you ' + (role === 'cast' ? 'act in' : 'crew') + ' <select class="' + C + '" id="hfilm" data-keep="hfilm">' + films.map(f => opt(f.id, f.title, f.id === sel)).join('') + '</select> for ' + m$(c.price) + '? <button class="' + C + '" id="hire">HIRE</button></div></div>' :
+        '<div class="stat">You have no unreleased film that needs ' + (role === 'cast' ? 'cast' : 'crew') + '.</div>');
   }
 
-  // cast trading: pick who you give and who you get, a sum of cash either way, a message; the other studio answers in the chat
+  // Cast trading, in the original's chat (its h298a component): "Will you trade X for Y and $N M?" and the other studio answers.
   function tradePanel(v, owned) {
+    const C = 'svelte-h298a';
     const o = v.teams[ui.tradeTeam], me = v.teams[ME];
-    ui.give = (ui.give || []).filter(id => me.cast.indexOf(id) >= 0);
-    ui.want = (ui.want || []).filter(id => o.cast.indexOf(id) >= 0);
-    const item = (id, kind, sel) => {
-      const c = D.CAST.find(x => x.id === id), onFilm = v.scripts.find(f => f.cast === id);
-      return '<div class="item ' + (sel ? 'sel' : '') + '" data-t' + kind + '="' + id + '"><div class="av"><img src="' + avatar(c.name) + '" alt=""></div><div class="nm">' + esc(c.name.toUpperCase()) +
-        '<div class="gl">' + c.goodGenres.map(g => glyph(g)).join('') + '<span style="opacity:.55;padding:0 2px">−</span>' + c.badGenres.map(g => glyph(g)).join('') + '</div>' + (onFilm ? '<div style="font-size:.8em;opacity:.7">on ' + esc(onFilm.title) + '</div>' : '') + '</div></div>';
-    };
-    const col = (title, team, kind, sel) => '<div class="tcol"><div class="center" style="font-size:.78em;color:#ccc;margin-bottom:6px">' + title + '</div>' +
-      (team.cast.length ? team.cast.map(id => item(id, kind, sel.indexOf(id) >= 0)).join('') : '<div style="font-size:.78em;color:#888;text-align:center">no cast</div>') + '</div>';
-    const cashText = t => { const payer = t.cash > 0 ? t.from : t.to; return t.cash ? ' · ' + (payer === ME ? 'you pay ' : esc(teamOf(payer).name) + ' pays ') + m$(Math.abs(t.cash)) : ''; };
-    const names = ids => esc(H.castNames(ids));
-    const convo = v.trades.filter(t => (t.from === ME && t.to === o.id) || (t.from === o.id && t.to === ME)).map(t => {
+    const cname = id => esc(D.CAST.find(x => x.id === id).name.toUpperCase());
+    const side = ids => (ids.length ? ids.map(cname).join(' + ') : 'NOBODY');
+    const cashText = t => (t.cash > 0 ? ' and ' + (t.from === ME ? 'I pay' : 'I add') + ' $' + t.cash + 'M' : t.cash < 0 ? ' and you pay $' + (-t.cash) + 'M' : '');
+    const msgs = [];
+    v.trades.filter(t => (t.from === ME && t.to === o.id) || (t.from === o.id && t.to === ME)).forEach(t => {
       const mineOffer = t.from === ME;
       const label = { pending: '', accepted: '✓ DEAL', rejected: '✗ REFUSED', countered: '↺ COUNTERED', withdrawn: 'withdrawn', void: 'no longer possible' }[t.status];
-      const sum = (mineOffer ? 'You give ' + names(t.give) + ', get ' + names(t.want) : esc(o.name) + ' gives ' + names(t.want) + ', wants ' + names(t.give)) + cashText(t);
-      const act = t.status === 'pending' ? (mineOffer ? '<button data-twd="' + t.id + '">WITHDRAW</button>' : '<button class="go2" data-tacc="' + t.id + '" style="background:#fff;color:#000;font-weight:700">ACCEPT</button> <button data-trej="' + t.id + '">REFUSE</button>') : '<span style="opacity:.7">' + label + '</span>';
-      const reply = t.reply ? '<div class="' + (mineOffer ? 'them' : 'me') + '">' + esc(t.reply) + '</div>' : '';
-      return '<div class="' + (mineOffer ? 'me' : 'them') + '" style="max-width:88%"><div>' + sum + '</div>' + (t.text ? '<div style="opacity:.8;margin-top:2px">“' + esc(t.text) + '”</div>' : '') + '<div style="margin-top:5px">' + act + '</div></div>' + reply;
-    }).join('') || '<div style="color:#999;text-align:center;margin:auto">NO OFFERS YET</div>';
+      const act = t.status === 'pending' ? (mineOffer ? ' <button data-twd="' + t.id + '">WITHDRAW</button>' : ' <button class="go2" data-tacc="' + t.id + '">ACCEPT</button> <button data-trej="' + t.id + '">REFUSE</button>') : (label ? ' <span class="status">' + label + '</span>' : '');
+      msgs.push({ from: mineOffer ? 'you' : 'them', html: 'Will you trade ' + side(t.give) + ' for ' + side(t.want) + cashText(t) + '?' + (t.text ? '<div class="say">“' + esc(t.text) + '”</div>' : '') + act });
+      if (t.reply) msgs.push({ from: mineOffer ? 'them' : 'you', html: esc(t.reply) });
+    });
+    const pickGive = me.cast.indexOf(ui.give) >= 0 ? ui.give : '', pickWant = o.cast.indexOf(ui.want) >= 0 ? ui.want : '';
     const dir = ui.cashDir === 'ask' ? 'ask' : 'pay';
-    const can = (ui.give.length || ui.want.length);
+    const can = pickGive || pickWant;
     return '<div class="who"><div class="big" style="background:' + teamOf(o.id).hex + ';display:flex;align-items:center;justify-content:center"><span style="width:44px;height:44px;display:block">' + tglyph(o.id) + '</span></div><div><div class="title-font" style="font-size:1.6em">' + esc(o.name.toUpperCase()) + '</div>' +
       '<div class="stat">' + o.cast.length + ' cast · ' + H.ownedBy(v, o.id).length + ' films<br>Swap cast, with or without cash. They answer in the chat.</div></div></div>' +
-      '<div class="tcols">' + col('YOU GIVE', me, 'give', ui.give) + '<div class="tarrow">⇄</div>' + col('YOU GET', o, 'want', ui.want) + '</div>' +
-      '<div class="offer">' + (ui.give.length ? names(ui.give) : 'nothing') + ' for ' + (ui.want.length ? names(ui.want) : 'nothing') + ' and <select id="tdir" data-keep="tdir"><option value="pay"' + (dir === 'pay' ? ' selected' : '') + '>I pay</option><option value="ask"' + (dir === 'ask' ? ' selected' : '') + '>they pay</option></select> $<input id="tcash" data-keep="tcash" type="number" min="0" max="999" placeholder="0" value="' + (ui.tcash || '') + '">M' +
-      ' <input id="ttext" data-keep="ttext" type="text" maxlength="100" placeholder="say something" style="width:170px" value="' + esc(ui.ttext || '') + '"><button class="go2" id="toffer" ' + (can ? '' : 'disabled') + '>OFFER</button></div>' +
-      '<div class="chat" id="tchat">' + convo + '</div>';
+      chatBox(C, 'tchat', 'trade:' + o.id, msgs, D.TEAM_ICONS[o.colorId] || avatar(o.name)) +
+      '<div class="chat ' + C + ' offerwrap"><div class="row you offer ' + C + '">Will you trade <select class="' + C + '" id="tgive" data-keep="tgive">' + opt('', 'NOBODY', !pickGive) + me.cast.map(id => opt(id, D.CAST.find(x => x.id === id).name.toUpperCase(), id === pickGive)).join('') + '</select> for ' +
+      '<select class="' + C + '" id="twant" data-keep="twant">' + opt('', 'NOBODY', !pickWant) + o.cast.map(id => opt(id, D.CAST.find(x => x.id === id).name.toUpperCase(), id === pickWant)).join('') + '</select> and ' +
+      '<select class="' + C + '" id="tdir" data-keep="tdir">' + opt('pay', 'I pay', dir === 'pay') + opt('ask', 'you pay', dir === 'ask') + '</select> $<input class="' + C + '" id="tcash" data-keep="tcash" type="number" min="0" max="999" placeholder="0" value="' + (ui.tcash || '') + '">M? ' +
+      '<input class="' + C + '" id="ttext" data-keep="ttext" type="text" maxlength="100" placeholder="say something" style="width:130px" value="' + esc(ui.ttext || '') + '"> <button class="' + C + '" id="toffer" ' + (can ? '' : 'disabled') + '>OFFER</button></div></div>' +
+      '<div class="stat">Each side may hold ' + v.config.maxCastPerScript + ' cast per film it owns. Cast on a released film cannot move.</div>';
   }
+
   function assembly(v) {
     const season = H.seasonOf(v.phase);
     const waiting = mine(v).filter(x => !x.released), releasing = mine(v).filter(x => x.released && x.season === season);
@@ -686,36 +837,50 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
   // ── events ─────────────────────────────────────────────────────────────────
   function bind(v) {
     const on = (sel, fn) => document.querySelectorAll(sel).forEach(el => { el.onclick = e => fn(el, e); });
-    on('[data-teams]', el => { cfgUI.teams = +el.dataset.teams; render(); });
-    on('#timers', () => { cfgUI.timers = !cfgUI.timers; render(); });
+    on('[data-teams]', el => { cfgUI.teams = +el.dataset.teams; newGame(); });                  // the game is built from these, so rebuild it
+    on('#timers', () => { cfgUI.timers = !cfgUI.timers; newGame(); });
     on('#start', () => { go(); });
     on('#next', () => { go(); });
     on('#ready', () => { act({ type: 'ready', value: !v.teams[ME].ready }, true); S = B.run(S); render(); if (H.allReady(S) && (v.phase === 'mystery' || v.phase === 'scottish' || v.phase === 'shopping' || H.isAssembly(v.phase) || H.isPreview(v.phase))) go(); });
     on('#restart', () => newGame());
     on('#award', () => { ui.award = (ui.award || 0) + 1; render(); });
     on('[data-tab]', el => { ui.tab = el.dataset.tab; ui.dir = null; render(); });
-    on('[data-tteam]', el => { ui.tradeTeam = +el.dataset.tteam; ui.give = []; ui.want = []; render(); });
-    const flip = (arr, id) => { const i = arr.indexOf(id); if (i >= 0) arr.splice(i, 1); else arr.push(id); };
-    on('[data-tgive]', el => { ui.give = ui.give || []; flip(ui.give, el.dataset.tgive); render(); });
-    on('[data-twant]', el => { ui.want = ui.want || []; flip(ui.want, el.dataset.twant); render(); });
+    on('[data-tteam]', el => { ui.tradeTeam = +el.dataset.tteam; ui.give = ''; ui.want = ''; render(); });
+    on('[data-hex]', el => { ui.mysel = el.dataset.hex; render(); const i = $('#mybid'); if (i) i.focus(); });
+    const mb = $('#mybid');                                            // the original: type a bid, press Enter, "YOU BID $25M" floats up
+    if (mb) mb.onkeydown = e => {
+      if (e.key !== 'Enter' || mb.value === '') return;
+      const amt = parseInt(mb.value, 10); mb.value = '';
+      act({ type: 'mysteryBid', scriptId: ui.mysel, amt });
+    };
+    const tg = $('#tgive'); if (tg) tg.onchange = () => { ui.give = tg.value; render(); };
+    const tw = $('#twant'); if (tw) tw.onchange = () => { ui.want = tw.value; render(); };
     on('#toffer', () => {
-      const amt = parseInt($('#tcash').value, 10) || 0, sign = $('#tdir').value === 'ask' ? -1 : 1;
-      if (act({ type: 'tradeOffer', to: ui.tradeTeam, give: ui.give || [], want: ui.want || [], cash: sign * amt, text: $('#ttext').value })) { ui.give = []; ui.want = []; ui.ttext = ''; ui.tcash = ''; render(); }
+      const amt = parseInt($('#tcash').value, 10) || 0, sign = $('#tdir').value === 'ask' ? -1 : 1, g = $('#tgive').value, w = $('#twant').value;
+      if (act({ type: 'tradeOffer', to: ui.tradeTeam, give: g ? [g] : [], want: w ? [w] : [], cash: sign * amt, text: $('#ttext').value })) { ui.give = ''; ui.want = ''; ui.ttext = ''; ui.tcash = ''; render(); }
+    });
+    const tc = $('#tcash'); if (tc) tc.oninput = () => { ui.tcash = tc.value; };
+    const tt = $('#ttext'); if (tt) tt.oninput = () => { ui.ttext = tt.value; };
+    const td = $('#tdir'); if (td) td.onchange = () => { ui.cashDir = td.value; };
+    const hf = $('#hfilm'); if (hf) hf.onchange = () => { ui.hireFilm = hf.value; render(); };
+    on('#hire', () => {                                                // crew and cast: ask in the chat; they answer in their own voice
+      const role = ui.tab === 'casts' ? 'cast' : 'crew', item = (role === 'cast' ? D.CAST : D.CREW).find(x => x.id === ui.dir), film = $('#hfilm').value;
+      const sc = S.scripts.find(x => x.id === film), msgs = ui.hire[item.id] = ui.hire[item.id] || [];
+      ui.hireFilm = film;
+      msgs.push({ from: 'you', text: 'Will you ' + (role === 'cast' ? 'act in ' : 'crew ') + sc.title + ' for ' + m$(item.price) + '?' });
+      if (act({ type: role === 'cast' ? 'hireCast' : 'hireCrew', id: item.id }, true) && act({ type: 'assign', scriptId: film, role, id: item.id }, true)) msgs.push({ from: 'them', text: voiceOf(item.name).accept[0] });
+      else msgs.push({ from: 'them', text: 'Sorry: ' + ui.err });
+      render();
     });
     on('[data-tacc]', el => { act({ type: 'tradeAccept', id: +el.dataset.tacc }); });
     on('[data-trej]', el => { act({ type: 'tradeReject', id: +el.dataset.trej }); });
     on('[data-twd]', el => { act({ type: 'tradeWithdraw', id: +el.dataset.twd }); });
-    const tc = $('#tcash'); if (tc) tc.oninput = () => { ui.tcash = tc.value; };
-    const tt = $('#ttext'); if (tt) tt.oninput = () => { ui.ttext = tt.value; };
-    const td = $('#tdir'); if (td) td.onchange = () => { ui.cashDir = td.value; };
     on('[data-dir]', el => { ui.dir = el.dataset.dir; render(); const c = $('#chat'); if (c) c.scrollTop = c.scrollHeight; });
     on('[data-film]', el => { ui.film = el.dataset.film; ui.pick = null; if (v.phase === 'shopping') ui.offerFilm = el.dataset.film; render(); });
     on('[data-assign]', (el, e) => { e.stopPropagation(); ui.film = el.dataset.sid; ui.pick = ui.pick === el.dataset.assign ? null : el.dataset.assign; render(); });
     on('[data-set]', el => { const id = el.dataset.set || null; if (act({ type: 'assign', scriptId: ui.film, role: ui.pick, id })) { ui.pick = null; render(); } });
-    on('[data-put]', el => { const role = ui.tab === 'casts' ? 'cast' : 'crew'; act({ type: 'assign', scriptId: el.dataset.put, role, id: ui.dir }); });
     on('[data-mk]', el => { ui.mk = +el.dataset.mk; render(); });
     on('#release', () => { if (act({ type: 'release', scriptId: ui.film, marketing: ui.mk == null ? 1 : ui.mk })) { ui.film = null; render(); } });
-    on('#hire', () => { act({ type: ui.tab === 'casts' ? 'hireCast' : 'hireCrew', id: ui.dir }); });
     on('#offer', () => {
       const amt = parseInt($('#oamt').value, 10), eq = parseInt($('#oeq').value, 10) || 0;
       ui.oamt = $('#oamt').value; ui.oeq = eq; ui.offerFilm = $('#ofilm').value;
@@ -726,10 +891,12 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
     const oeq = $('#oeq'); if (oeq) oeq.onchange = () => { ui.oeq = +oeq.value; };
     const oamt = $('#oamt'); if (oamt) oamt.oninput = () => { ui.oamt = oamt.value; };
     document.querySelectorAll('[data-bid]').forEach(el => { el.onkeydown = e => { if (e.key === 'Enter') { const amt = parseInt(el.value, 10); el.value = ''; act({ type: 'bid', scriptId: el.dataset.bid, amt }); } }; });
-    document.querySelectorAll('[data-mybid]').forEach(el => { el.onchange = () => { const amt = el.value === '' ? 0 : parseInt(el.value, 10); act({ type: 'mysteryBid', scriptId: el.dataset.mybid, amt }); }; });
   }
   $('#again-top').onclick = () => { if (!S || S.phase === 'welcome' || confirm('Abandon this game?')) newGame(); };
-  $('#timers-top').onclick = e => { e.preventDefault(); cfgUI.timers = !cfgUI.timers; if (!cfgUI.timers) timer = null; $('#timers-top').textContent = 'TIMERS ' + (cfgUI.timers ? 'ON' : 'OFF'); };
+  $('#timers-top').onclick = e => {
+    e.preventDefault(); cfgUI.timers = !cfgUI.timers; $('#timers-top').textContent = 'TIMERS ' + (cfgUI.timers ? 'ON' : 'OFF');
+    if (S.phase === 'welcome') newGame(); else toast('Timers apply to the next game');
+  };
   $('#timers-top').textContent = 'TIMERS ON';
   window.__hollywood = { get S() { return S; }, go, act, newGame, B, H, D, mutate(fn) { S = fn(S); render(); } };   // the tests drive the page through this
   newGame();

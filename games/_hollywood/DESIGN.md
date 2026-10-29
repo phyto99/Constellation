@@ -1,8 +1,8 @@
 # Hollywood (solo rebuild): what is fact, what is invented
 
 Source of everything marked FACT: `../_hollywood-ref/` (the original client bundle, screenshots, the channel, two essays). See `../_hollywood-ref/RECOVERED_RULES.md`.
-Run it: from the repo root `python -m http.server 8137`, open `http://localhost:8137/game/games/_hollywood/solo.html`.
-Tests: `node test/hollywood_engine.mjs` (rules, bots, whole-game scans) and `node test/hollywood_solo.mjs` (plays a whole game in a browser; `HW_SHOTS=dir` keeps screenshots). Count the ok lines and read the exit code.
+Run it: `node game/games/_hollywood/serve.mjs` (a dev server that never caches, so an edited engine is never shown against a newer page), then open `http://localhost:8137/game/games/_hollywood/solo.html` (`?seed=N` replays a deal).
+Tests: `node test/hollywood_engine.mjs` (rules, bots, whole-game scans) and `node test/hollywood_solo.mjs` (plays a whole game in a browser, timers off and then on; `HW_SHOTS=dir` keeps screenshots) and `node test/hollywood_tabs.mjs` (clicks every tab and item over six deals and fails on any error or "undefined"). Count the ok lines and read the exit code.
 
 Folder is `_hollywood` (underscore) because the server throws on any folder in `game/games/` without a `game.js`. To go live: rename to `hollywood`, add `game.js` and a `room.js` (the engine runs on the server, clients send actions), and `npm run games:sync`.
 
@@ -18,6 +18,30 @@ Folder is `_hollywood` (underscore) because the server throws on any folder in `
 | `assets/posters/` | 67 recovered posters; the 10 missing ones get a generated poster |
 | `assets/directors/ crew/ teams/ genres/` | the recovered portraits and icons (see FACT); `alliance.png` is recovered but not used yet |
 
+## Timing and psychology (every choice, its number and its reason)
+
+All the auction numbers live in one place, `DEFAULTS.timing` in `data.js` (and are read nowhere else). The page's other timers are `SECS` at the top of `solo.html`. "FACT" = the original does it (code, CSS or your description); the numbers themselves are INVENTED unless said.
+
+| choice | number | what it does to the player | FACT? |
+|---|---|---|---|
+| **Movies arrive one at a time.** One is announced every `totalMs / number of movies`. | mystery: 32 s / 4 = a hexagon every **8 s**. Open auction: 100 s / 20 = a movie every **5 s** | Attention is serial. A wall of 20 cards gets skimmed; one new movie every few seconds makes each one an event, builds anticipation, and creates a real strategy (spend early with little information, or wait for later ones and risk running out of time). | one at a time: from you; the rate: invented |
+| **Leeway.** Each movie stays open `windowMs` after it was announced or last bid on. The last movie opens at `totalMs - spacing` and still gets the full window. | mystery **10 s**, open **9 s** | The last movies can actually be bid on, not squeezed into a dead ending. With the window longer than the spacing about two movies are open at once, so you must choose where to put your attention and your bids. | from you; the numbers invented |
+| **The timer refills on any bid** (the bar glides back up, never snaps). | back to the full window | No sniping: a last-second bid gives every rival time to answer, so a bidding war lasts exactly as long as people want it. Also auction fever (each bid raises the stake you have already put in) and social proof: a bar that jumps tells you someone else wants it. | from you and the original (`.timer`, reset by bids) |
+| **The brake on that fever:** 12 bids for the whole game, shared by both auctions, and every bid (even a raise on another team's lead) spends one. | 12 | Loss aversion and opportunity cost: a bid on this movie is a bid you cannot make on the next one. Skipping the mystery auction saves bids for the open one. | bids remaining, skip = extra bid: from the essays; 12 invented |
+| **Mystery auction shows only hexagons.** The rating inside, nothing else: no title, genre, art or buzz. | - | One number to weigh against one price: no "I like this film" bias, no anchoring on a genre. Hiding the film also makes what a rival bought a secret until it is released, which makes it something to guess and bluff about. | from you and the original (MysteryRating) |
+| **In the mystery auction the refill shows, the amount does not.** | - | You learn that someone is interested, not how much: you bid with partial information, which keeps sealed bids sealed and stops you copying a number. | design |
+| **Results are only hexagon, winner and bid**, each popping in 0.4 s after the last. | 0.4 s stagger | Closure and comparison ("why did Magenta pay $35M for a 6.5?") without giving away the film. The staggered pop makes the reveal a small show instead of a table. | from you |
+| **"YOU BID $25M" floats up and fades** (it stays dim). | 4 s fade | Confirms your bid without a place to second-guess it or to watch it. | original (`.confirmed`) |
+| **White falling bar, then the winner's colour floods in** and the card fades. | colour grows 1.3 s, card fades 3 s | The moment of ownership: the colour is the win. Closed cards recede so the eye goes to what is still open. | original |
+| **Auto-advance after the last movie closes.** | a 1.8 s beat | You see the last one close; the game keeps its momentum and nobody has to press a button to move on. | design |
+| **Replies take a moment** (typing dots, then the answer; each reply is its own bubble). | 0.9 s | The other side seems to think, which gives the offer weight and the answer drama. "tu es proche" (you are close) after a near miss invites one more offer: a hint worth another try. A counter anchors the price. | original (typing animation, `timeToConsider`) |
+| **The news ticker** shows every studio's moves and spoken lines. | last 4 items | Social proof and pressure: you see what rivals spend, hire and say. Quotes give the studios personalities. | original (ticker) |
+| **Other phases have one plain countdown, and READY ends it early.** | talent 120 s, assembly 70 s, preview 6 s, 3.6 s a weekend | Moderate pressure, never a hard stop for someone who is done; "timers off" removes it (and makes every movie open at once, with a READY button). | invented |
+| **Bots move one step per studio per half second.** | 0.5 s | The room feels alive but never frantic, and the bots live by the same clock as you. | design |
+| **Animations play once, for what is new.** | - | A redraw never replays every animation, so motion always means something just happened. | design |
+
+How the clock works, so it can be trusted: time is an *input* (`H.tick(state, ms)`), never read from a clock, so a game replays from its seed and actions and a server can own the clock later. The page ticks the engine every 250 ms with the real elapsed time; the bars and rings move every animation frame outside the redraw (they fall in real time and ease back up when refilled).
+
 ## FACT (read from the original code, screenshots or essays)
 
 - The 15 phases and their order; three seasons; weekends per season; a season's box-office pool.
@@ -29,6 +53,8 @@ Folder is `_hollywood` (underscore) because the server throws on any folder in `
 - Cast: at most 2 per film you own. Marketing $0/10/20/30/40M = level 0..4.
 - Team total = sum of its production log. Log wording: "Mystery Auction: purchased", "Scottish Auction: became silent partner of", "hired director", "controlling partner hired", "Spring: released 'X' with 100% equity", "silent partner of 'X' with 50% equity".
 - Names: 16 directors; cast Vega, Alien, Jedi, Trek, Thebe, Manil, Alpne, Tritn, Cuero, Osaka, Akira, Conro; crew Kyoto, Tokyo, Edin, Tymen, Okoko, Odessa, Bristl. Director genre glyphs were read off the screenshots (a glyph can be misread; Lynch had none).
+- The original's own stylesheets are used as they are (`assets/css/original-global.css` and `original-components.css`, the recovered `global.css` and `src.css`): the chat bubbles, typing dots, offer row, auction card, equity bars, phase ring and their animations are the original's markup and class names.
+- The mystery auction is a row of hexagons with the rating inside, click one, type a bid; its results are hexagon, winner and bid (original MysteryAuction, MysteryRating and MysteryAuctionResults components). An open-auction card has a timer bar that bids refill, replaced by the owner's colour when it closes.
 - Look: black, Space Mono, pill buttons, team-colour equity bar of 10 segments (5 + 5 when partnered), hexagon = rating, bolt = buzz, blue-to-red meter with a white reliability band, radial box-office ring, profit chips, "SIMULATION COMPLETE" with BEST RATED / MOST REVENUE / LOWEST BUDGET.
 - Team shapes exist because a colour-blind player mixed up lime and gold (essay). Five of the team icons (cyan, magenta, lime, red, yellow/gold) are the original art, recovered from misc-archives, and they match what the screenshots showed.
 - Recovered art (misc-archives, posted 2025-06-24): portraits of 9 directors (Bellamy, Coogler, Denis, Lynch, Oshii, Otomo, Ridley, Saul, Trinity: circle crop with their signature), 10 crew (satellite views named for cities: Akita, Amman, Belem, Dhaka, Dort, Marfa, Okoko, Rino, Tokyo, Vik), the "alliance" icon (five dots), the space-opera genre icon. Crew are cities, which is why the invented crew names are cities too.
@@ -55,4 +81,4 @@ Folder is `_hollywood` (underscore) because the server throws on any folder in `
 
 ## Not built
 
-- Multiplayer rooms (solo first, by request); trading crew; the festival release and "wrapped" flags; the alpha-application / essay scoring; sound.
+- Multiplayer rooms (solo first, by request); trading crew; haggling with crew and cast (they take the listed price, in their own voice); the festival release and "wrapped" flags; the alpha-application / essay scoring; sound.

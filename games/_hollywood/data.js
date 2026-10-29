@@ -51,6 +51,15 @@
     marketing: [0, 10, 20, 30, 40],
     maxBid: 999,
     maxCastPerScript: 2,
+    // Auction pacing. TIMING AND PSYCHOLOGY: every choice below is explained in DESIGN.md. `paced: false` (the engine's default,
+    // and the page's "timers off") opens every movie at once and never closes one by itself.
+    //   totalMs   the bidding time, shared out over the movies: one is announced every totalMs / count
+    //   windowMs  the leeway: how long a movie stays open after it was announced or last bid on. Any bid refills it.
+    timing: {
+      paced: false,
+      mystery:  { totalMs: 32000, windowMs: 10000 },    // 4 hexagons: one every 8s, each open at least 10s
+      scottish: { totalMs: 100000, windowMs: 9000 },    // 20 movies: one every 5s, each open at least 9s
+    },
     directorSlots: 2,            // films one director will take on in total (INVENTED)
     maxShares: 5,                // 1 share = 10% of revenue (FACT: equity/10 "shares"); the cap is INVENTED
   };
