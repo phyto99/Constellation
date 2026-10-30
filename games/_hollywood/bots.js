@@ -9,13 +9,15 @@
   else root.HollywoodBots = factory(root.HollywoodData, root.Hollywood);
 })(typeof self !== 'undefined' ? self : this, function (D, H) {
 
-  // aggr: how high it bids. mystery: appetite for the blind auction (0 skips it and keeps the bid for later).
-  // mark: how much it spends on marketing.
+  // aggr: how high it bids in the open auction.
+  // Mystery auction (one bid each, best bid gets the best movie): rank is where it aims (0 = the best hexagon, 1 = the worst),
+  // mystery is the share of that rank's extra worth it will pay, wait is how late in the leeway it bids (a late bid is a sniper's).
+  // open: where it starts haggling, as a share of what the talent would take. mark: how much it spends on marketing.
   const PERSONAS = [
-    { id: 'balanced',    aggr: 1.0,  mystery: 1.0, mark: 1.0 },
-    { id: 'blockbuster', aggr: 1.25, mystery: 1.25, mark: 1.4 },
-    { id: 'bargain',     aggr: 0.75, mystery: 0.5, mark: 0.8 },
-    { id: 'miser',       aggr: 0.55, mystery: 0,   mark: 0.4 },
+    { id: 'balanced',    aggr: 1.0,  rank: 0.4, mystery: 0.45, wait: 0.4,  open: 0.85, mark: 1.0 },
+    { id: 'blockbuster', aggr: 1.25, rank: 0.0, mystery: 0.7,  wait: 0.75, open: 1.0,  mark: 1.4 },
+    { id: 'bargain',     aggr: 0.75, rank: 0.6, mystery: 0.3,  wait: 0.2,  open: 0.7,  mark: 0.8 },
+    { id: 'miser',       aggr: 0.55, rank: 1.0, mystery: 0.05, wait: 0.1,  open: 0.65, mark: 0.4 },
   ];
   const persona = team => PERSONAS[team % PERSONAS.length];
 
@@ -29,11 +31,12 @@
   // What a film of this script rating is worth to own, before talent and marketing. $M.
   const worth = r => 75 * Math.pow(Math.max(0, r) / 100, 1.4);
 
-  function next(s, t) {
+  // opts.now: the phase is being finished, so a bot that was waiting for the right moment acts now (run() sets it).
+  function next(s, t, opts) {
     const team = s.teams[t];
     const p = persona(t);
     switch (s.phase) {
-      case 'mystery': return mystery(s, team, p);
+      case 'mystery': return mystery(s, team, p, opts);
       case 'scottish': return scottish(s, team, p);
       case 'shopping': return tradeReply(s, team, p) || shopping(s, team, p);
       default:
@@ -43,12 +46,13 @@
   }
 
   // ── cast trading ───────────────────────────────────────────────────────────
-  // How a studio talks. All INVENTED; the original's trade offers carried free text, so the bots write some.
+  // How a studio answers a trade. The human side of a trade is only ever the cast and the cash; the bots' replies are the one line
+  // that went with it. Accepting is the original's own line, "We accept your offer." (FACT); the refusals and counters are INVENTED.
   const SAY = {
-    balanced:    { offer: ['Swap? I think we both win.', 'This helps us both.'], yes: ['Deal.', 'Pleasure doing business.'], no: ['Not for me.', 'Pass, thanks.'], counter: ['Close. Make it worth my while:'] },
-    blockbuster: { offer: ['I want {want}. Name your price.', 'Big names for big films. Trade?'], yes: ['Done. Next.', 'Easy.'], no: ['Insulting.', 'Not a chance.'], counter: ['Add some cash and we talk:'] },
-    bargain:     { offer: ['A fair swap, friend?', 'Swap, no fuss?'], yes: ['Fine, a bargain.', 'Deal, deal.'], no: ['Too rich for me.', 'I can do better elsewhere.'], counter: ['Meet me halfway:'] },
-    miser:       { offer: ['Swap.', 'Even trade.'], yes: ['Ok.', 'Fine.'], no: ['No.', 'Nope.'], counter: ['More:'] },
+    balanced:    { offer: [''], yes: ['We accept your offer.'], no: ['Not for me.', 'Pass, thanks.'], counter: ['Close. Make it worth my while:'] },
+    blockbuster: { offer: [''], yes: ['We accept your offer.'], no: ['Insulting.', 'Not a chance.'], counter: ['Add some cash and we talk:'] },
+    bargain:     { offer: [''], yes: ['We accept your offer.'], no: ['Too rich for me.', 'I can do better elsewhere.'], counter: ['Meet me halfway:'] },
+    miser:       { offer: [''], yes: ['We accept your offer.'], no: ['No.', 'Nope.'], counter: ['More:'] },
   };
   const line = (s, t, kind, salt) => { const list = SAY[persona(t).id][kind]; return list[Math.floor(jitter(s, t, 40 + salt) * list.length)]; };
   const castById = id => D.CAST.find(c => c.id === id);
@@ -129,14 +133,19 @@
     return legal(s, team.id, action) ? action : null;
   }
 
-  function mystery(s, team, p) {
-    if (p.mystery > 0) {
-      const mine = s.mystery.bids[team.id] || {};
-      const open = s.scripts.filter(x => x.pool === 'mystery' && mine[x.id] == null && H.isOpen(s, x));
-      const spare = team.bids - 6;                                  // keep bids for the open auction
-      if (open.length && spare > 0) {
-        const sc = open[Math.floor(jitter(s, team.id, 1) * open.length)];
-        return { type: 'mysteryBid', scriptId: sc.id, amt: Math.max(1, Math.round(31 * p.aggr * p.mystery * (0.35 + jitter(s, team.id, 2) * 0.45))) };
+  // One bid, once. Look at the hexagons (their ratings are public), pick the rank this studio aims for, and pay a share of what that rank
+  // is worth over the worst movie, which is what a studio that does not bid at all is left with. A paced auction is bid in late in the
+  // leeway, the more patient personas the later.
+  function mystery(s, team, p, opts) {
+    const films = s.scripts.filter(x => x.pool === 'mystery');
+    if (s.mystery.bids[team.id] == null && !s.mystery.resolved && team.bids > 6 && films.every(x => s.clock >= x.opensAt)) {   // 6 bids are kept for the open auction
+      const tm = s.config.timing, leeway = tm.mystery.leewayMs;
+      const due = (opts && opts.now) || !tm.paced || s.clock >= tm.mystery.totalMs - leeway + leeway * Math.min(0.8, p.wait * (0.5 + jitter(s, team.id, 3)));
+      if (due) {
+        const byRating = films.map(x => x.rating).sort((a, b) => b - a);
+        const target = byRating[Math.round(p.rank * (byRating.length - 1))], worst = byRating[byRating.length - 1];
+        const gain = worth(target) - worth(worst);
+        return { type: 'mysteryBid', amt: Math.min(s.config.maxBid, Math.max(1, Math.round(gain * p.mystery * (0.6 + jitter(s, team.id, 2) * 0.8)))) };
       }
     }
     return team.ready ? null : { type: 'ready' };
@@ -146,7 +155,7 @@
     if (team.bids > 0) {
       let best = null;
       s.scripts.forEach(sc => {
-        if (sc.team != null || (sc.pool === 'mystery' && !sc.unsoldMystery) || !H.isOpen(s, sc)) return;
+        if (sc.team != null || sc.pool !== 'scottish' || !H.isOpen(s, sc)) return;
         const top = H.topBid(s, sc.id);
         if (top && top.team === team.id) return;                    // already winning it
         const v = worth(sc.rating) * p.aggr;
@@ -165,8 +174,58 @@
     return team.ready ? null : { type: 'ready' };
   }
 
-  // Hire what makes each owned film good as cheaply as it can: a director only when the genre fits, the cheapest cast who
-  // is good in the genre, and crew just good enough to reach the target rating.
+  // ── haggling ───────────────────────────────────────────────────────────────
+  // The bots bargain like a person at the table: they open at a share of the price (the persona's `open`), go up a little after a
+  // "close" and more after a refusal, take a counter-offer that is within what the person is worth, and look elsewhere when the next
+  // step would cost too much. Like the human they can only say a price (and, to directors, shares).
+  // Returns { accept: true }, the next offer { amt, equity } or null (give up on this person).
+  const shareCost = sc => 0.15 * worth(sc.rating);                 // what 1 share (10% of the gross) costs a studio. INVENTED
+  function nextStep(chat, first, cap, costOf) {
+    const mine = chat.filter(c => c.from === 'you' && c.type === 'offer');
+    const last = chat[chat.length - 1];
+    if (last && (last.type === 'accept' || last.type === 'blocked')) return null;
+    if (!mine.length) return costOf(first) <= cap ? first : null;
+    if (last && last.type === 'counter') return costOf(last) <= cap ? { accept: true } : null;
+    const prev = mine[mine.length - 1];
+    const amt = Math.max(prev.amt + 1, Math.ceil(prev.amt * (last && last.type === 'close' ? 1.08 : 1.2)));
+    const offer = { amt: Math.min(999, amt), equity: prev.equity || 0 };
+    return costOf(offer) <= cap ? offer : null;
+  }
+  // A director only when the genre fits and the price is worth the film. Gamblers love a share of the gross, so they are paid part of
+  // it that way (unless this studio is the miser).
+  function directorMove(s, team, sc, p) {
+    const worthIt = 0.7 * worth(sc.rating) + 12;
+    const cands = D.DIRECTORS.filter(d => d.genres.indexOf(sc.genre) >= 0 && s.directors.find(x => x.id === d.id).slotsLeft > 0 && !s.blocked[team.id + '|' + d.id + '|' + sc.id])
+      .sort((a, b) => H.directorAskFor(a, sc) - H.directorAskFor(b, sc));
+    for (const dir of cands) {
+      const per = D.PERSONALITIES[dir.pers], ask = H.directorAskFor(dir, sc);
+      if (ask >= worthIt) continue;
+      const shares = per.equityLove >= 1.5 && p.id !== 'miser' ? 1 : 0;
+      const first = { amt: Math.max(1, Math.ceil(ask * per.accept * p.open - shares * per.equityLove * 0.1 * sc.rating)), equity: shares * 10 };
+      const step = nextStep(s.negotiations[team.id + '|' + dir.id + '|' + sc.id] || [], first, Math.min(worthIt, ask * 1.3), c => c.amt + (c.equity || 0) / 10 * shareCost(sc));
+      if (!step) continue;
+      return step.accept ? { type: 'acceptCounter', dirId: dir.id, scriptId: sc.id } : { type: 'offerDirector', dirId: dir.id, scriptId: sc.id, amt: step.amt, equity: step.equity };
+    }
+    return null;
+  }
+  // Crew just good enough to reach the target rating, the cheapest first; if nobody is good enough, the best there is.
+  function crewMove(s, team, sc, p) {
+    if (team.crew.length + 1 > H.ownedBy(s, team.id).length) return null;
+    const need = 105 - (sc.rating + (sc.director ? 25 : 0) + 8);
+    const askOf = c => c.price * D.PERSONALITIES[c.pers].greed;
+    const pool = D.CREW.filter(c => s.crewTeam[c.id] == null && !s.blocked[team.id + '|' + c.id + '|' + sc.id]);
+    const fit = pool.filter(c => c.rating >= need).sort((a, b) => askOf(a) - askOf(b));
+    const cands = fit.length ? fit : pool.sort((a, b) => b.rating - a.rating);
+    for (const crew of cands) {
+      const per = D.PERSONALITIES[crew.pers], ask = askOf(crew);
+      const step = nextStep(s.negotiations[team.id + '|' + crew.id + '|' + sc.id] || [], { amt: Math.max(1, Math.ceil(ask * per.accept * p.open)), equity: 0 }, ask * 1.25, c => c.amt);
+      if (!step) continue;
+      return step.accept ? { type: 'acceptCrewCounter', crewId: crew.id, scriptId: sc.id } : { type: 'offerCrew', crewId: crew.id, scriptId: sc.id, amt: step.amt };
+    }
+    return null;
+  }
+
+  // Dress each owned film as cheaply as it can: the studio's own cast where they help, a director when the genre fits, a crew good enough.
   function shopping(s, team, p) {
     const owned = H.ownedBy(s, team.id).filter(x => !x.released).sort((a, b) => b.rating - a.rating);
     const fix = assignCast(s, team);                                // after a trade, the cast move to where they help most
@@ -174,38 +233,21 @@
     for (const sc of owned) {
       if (sc.rating < 18) continue;                                 // not worth dressing
       if (!sc.director) {
-        const dir = D.DIRECTORS.filter(d => d.genres.indexOf(sc.genre) >= 0 && s.directors.find(x => x.id === d.id).slotsLeft > 0 && !s.blocked[team.id + '|' + d.id + '|' + sc.id])
-          .sort((a, b) => H.directorAsk(a, sc) - H.directorAsk(b, sc))[0];
-        if (dir && H.directorAsk(dir, sc) < 0.7 * worth(sc.rating) + 12) {
-          const chat = s.negotiations[team.id + '|' + dir.id + '|' + sc.id] || [];
-          const last = chat[chat.length - 1];
-          if (last && last.type === 'counter') return { type: 'acceptCounter', dirId: dir.id, scriptId: sc.id };
-          if (!last || last.from === 'you' || last.type === 'close') {
-            const bump = chat.filter(c => c.from === 'you').length;
-            return { type: 'offerDirector', dirId: dir.id, scriptId: sc.id, amt: Math.ceil(H.directorAsk(dir, sc)) + bump * 2, equity: 0 };
-          }
-          if (last.type === 'accept') { /* signed */ } else if (last.type === 'reject' || last.type === 'blocked') { /* look elsewhere next pass */ }
-        }
+        const move = directorMove(s, team, sc, p);
+        if (move) return move;
       }
-      const roster = D.CAST.filter(c => s.castTeam[c.id] == null);          // team 0 is a team: never test it for truthiness
-      if (!sc.cast) {
+      if (!sc.cast) {                                               // cast are dealt, never hired: use what the studio holds
         const mine = team.cast.filter(id => !s.scripts.some(x => x.team === team.id && x.cast === id));
         if (mine.length) {
           const pick = mine.map(id => D.CAST.find(c => c.id === id)).sort((a, b) => castTerm(b, sc) - castTerm(a, sc))[0];
           return { type: 'assign', scriptId: sc.id, role: 'cast', id: pick.id };
         }
-        const good = roster.filter(c => c.goodGenres.indexOf(sc.genre) >= 0).sort((a, b) => a.price - b.price)[0];
-        const neutral = roster.filter(c => c.badGenres.indexOf(sc.genre) < 0).sort((a, b) => a.price - b.price)[0];
-        const choice = good && good.price <= neutral.price + 10 ? good : neutral;
-        if (choice && team.cast.length + 1 <= s.config.maxCastPerScript * H.ownedBy(s, team.id).length) return { type: 'hireCast', id: choice.id };
       }
       if (!sc.crew) {
         const mine = team.crew.filter(id => !s.scripts.some(x => x.team === team.id && x.crew === id));
         if (mine.length) return { type: 'assign', scriptId: sc.id, role: 'crew', id: mine[0] };
-        const need = 105 - (sc.rating + (sc.director ? 25 : 0) + 8);
-        const pool = D.CREW.filter(c => s.crewTeam[c.id] == null);
-        const fit = pool.filter(c => c.rating >= need).sort((a, b) => a.price - b.price)[0] || pool.sort((a, b) => b.rating - a.rating)[0];
-        if (fit && team.crew.length + 1 <= H.ownedBy(s, team.id).length) return { type: 'hireCrew', id: fit.id };
+        const move = crewMove(s, team, sc, p);
+        if (move) return move;
       }
     }
     // an assignment that has just been bought but not yet placed
@@ -246,7 +288,7 @@
       for (const team of s.teams) {
         if (team.human && !(opts && opts.includeHumans)) continue;
         if (only && only.indexOf(team.id) < 0) continue;
-        const a = next(s, team.id);
+        const a = next(s, team.id, { now: true });
         if (!a) continue;
         try { s = H.act(s, team.id, a); moved = true; }
         catch (e) { if (opts && opts.strict) throw new Error('bot ' + team.id + ' tried ' + JSON.stringify(a) + ': ' + e.message); s = H.act(s, team.id, { type: 'ready' }); }

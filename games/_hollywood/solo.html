@@ -7,252 +7,177 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' fill='%23000'/%3E%3Cpath d='M12 3l6 8H6zM12 12l6 8H6z' fill='%23fff'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Righteous&display=swap" rel="stylesheet">
+<!-- The original game's own stylesheets, as recovered. Nearly everything on screen is their markup and class names. -->
 <link rel="stylesheet" href="assets/css/original-global.css">
 <link rel="stylesheet" href="assets/css/original-components.css">
 <style>
-/* The original used HerbusBold for titles; that font file was not recovered. If it is installed it is used, otherwise Righteous stands in.
-   To ship it: put Herbus-Bold.otf in assets/fonts/ and add  url(assets/fonts/Herbus-Bold.otf)  to the src below. */
-@font-face { font-family: HerbusBold; src: local('HerbusBold'), local('Herbus Bold'), local('Herbus-Bold'); }
-:root { --white:#fff; --grey:grey; --dim:#7a7a7a; --blue:#0068ff; --red:#ff2500; --me:#22d3e0; }
-* { box-sizing: border-box; }
-html, body { margin:0; padding:0; background:#000; color:#fff; font-family:'Space Mono', 'Courier New', monospace; overflow-x:hidden; }
-h1,h2,h3,h4 { font-family:HerbusBold, Righteous, 'Space Mono', sans-serif; font-weight:400; margin:15px 0; letter-spacing:2px; }
-.title-font { font-family:HerbusBold, Righteous, 'Space Mono', sans-serif; letter-spacing:2px; }
-p { font-size:.8em; }
-button:disabled { color:#555; border-color:#444; cursor:not-allowed; }
-input, select { font-family:inherit; font-size:.9em; background:#000; color:#fff; border:1px solid #888; border-radius:3em; padding:4px 10px; }
+/* Only what the original's CSS does not cover: the shell, the fonts it could not ship, and "animate once". */
+:root { --color:#22d3e0; }
+* { box-sizing:border-box; }
+html, body { margin:0; padding:0; background:#000; color:#fff; font-family:'Space Mono','Courier New',monospace; overflow-x:hidden; }
+h1, h2, h3, h4, .title-font { font-family:HerbusBold, Righteous, 'Space Mono', sans-serif; font-weight:400; letter-spacing:2px; color:#fff; text-shadow:none; }
+button, input, select, textarea { font-family:'Space Mono','Courier New',monospace; font-size:.85em; }
+button { padding:6px 16px; }
+button:disabled { color:#555; border-color:#444; cursor:not-allowed; box-shadow:none; animation:none; }
 input[type=number]::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
-input:focus, select:focus { outline:1px solid #fff; }
 select, select option { color:#fff; background:#000; }
-::-webkit-scrollbar { width:3px; height:3px; } ::-webkit-scrollbar-thumb { background:rgba(255,255,255,.25); border-radius:10px; }
-
 svg.g { width:1.25em; height:1.25em; vertical-align:middle; flex:none; }
 #app { min-height:100vh; display:flex; flex-direction:column; }
 .bar { display:flex; justify-content:space-between; align-items:center; padding:10px 18px; font-size:.8em; border-bottom:.75px solid #333; }
 .bar .logo svg { width:20px; height:20px; display:block; }
 .bar a, .bar span.link { color:#fff; cursor:pointer; margin-left:18px; text-decoration:none; }
-.bar a:hover { text-decoration:underline; }
 #stage { flex:1; position:relative; padding:0 18px 40px; }
-
-/* top status: seasons table + phase ring + chips */
-.head { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; padding-top:14px; min-height:150px; }
-.seasons { font-size:.78em; border-spacing:0; }
-.seasons td, .seasons th { padding:3px 10px 3px 0; text-align:left; font-weight:400; }
-.seasons th { color:#fff; padding-bottom:6px; }
-.seasons tr.now td { color:#fff; text-decoration:underline; } .seasons td { color:#ddd; }
-.ring { position:relative; width:130px; height:100px; margin:0 auto; text-align:center; }
-.ring svg { position:absolute; left:5px; top:-10px; width:120px; height:120px; }
-.ring .txt { position:absolute; left:15px; right:15px; top:-10px; height:120px; display:flex; flex-direction:column; justify-content:center; align-items:center; font-size:.72em; line-height:1.35; text-align:center; }
-.chips { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; margin:6px 0 10px; }
-.chip { display:inline-flex; align-items:center; gap:4px; padding:6px 9px; font-size:.78em; font-weight:700; color:#000; }
-.chip svg { width:14px; height:14px; }
-.chip.me { outline:2px solid #fff; outline-offset:2px; }
-.spacer { width:230px; }
-.note { text-align:center; font-size:.8em; color:#cfcfcf; min-height:20px; margin:0 0 6px; }
-.err { color:#ff6b6b; }
+.err { color:#ff6b6b; text-align:center; min-height:20px; font-size:.8em; }
 .center { text-align:center; }
 
-/* welcome */
-.welcome { text-align:center; padding-top:16vh; }
+/* the welcome: the original's camera flashes (.camera-flash, in original-components.css) over a black screen */
+.flash-container.svelte-lfpzt5 { pointer-events:none; z-index:5; }   /* positioned, so as in the original it paints over the page; clicks pass through */
+.welcome { text-align:center; padding-top:18vh; }
 .welcome img.logo { width:min(430px,70vw); display:block; margin:0 auto 18px; }
-.welcome p { font-size:.85em; color:#cfcfcf; margin:6px 0; }
+.welcome p { font-size:.85em; margin:6px 0; }
 .welcome .row { margin:16px 0; display:flex; justify-content:center; gap:10px; flex-wrap:wrap; align-items:center; }
 .pill { padding:6px 14px; border:.75px solid #fff; border-radius:32px; cursor:pointer; font-size:.8em; background:#000; }
 .pill.on { background:#fff; color:#000; }
 .go { padding:16px 56px; border:1.5px solid #fff; font-size:1em; margin-top:18px; }
-.go:hover:not(:disabled) { font-weight:bolder; }
-@keyframes flare { 0%,100% { opacity:.25; transform:scale(1);} 50% { opacity:.6; transform:scale(1.2);} }
-.flare { position:fixed; pointer-events:none; border-radius:50%; background:radial-gradient(circle, rgba(255,255,255,.55) 0, rgba(243,206,205,.25) 35%, transparent 70%); animation:flare 5s infinite; }
+.go:hover:not(:disabled) { color:#000; background:#fff; font-weight:bolder; }
 
-/* script cards (auction) */
-.grid { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:28px 36px; margin:18px 0; }
-.card { position:relative; border-top:3px solid #fff; padding-top:6px; }
-.card .line { position:absolute; left:0; right:0; top:-3px; height:3px; background:var(--lead,#fff); box-shadow:0 0 8px var(--lead,#fff); }
-.card.out .t { color:#6b6b6b; } .card.out .meta { color:#4d4d4d; }
-.card .box { display:flex; border:.75px solid #fff; min-height:60px; }
-.card .bids { width:92px; flex:none; display:flex; flex-direction:column; border-right:.75px solid #fff; }
-.card .bids .cell { display:flex; align-items:center; gap:5px; padding:3px 6px; font-size:.78em; font-weight:700; color:#000; min-height:22px; }
-.card .bids .cell.lead { font-size:.9em; min-height:30px; }
-.card .bids .cell.rest { background:#000; color:#fff; font-weight:400; }
-.card .bids .cell svg { width:13px; height:13px; flex:none; }
-.card .main { flex:1; min-width:0; padding:3px 8px 6px; }
-.card .t { font-family:HerbusBold, Righteous, sans-serif; font-size:1.7em; letter-spacing:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.15; }
-.card .meta { font-size:.76em; display:flex; align-items:center; gap:6px; color:#b9b9b9; margin:2px 0 4px; white-space:nowrap; }
-.card .meta svg.g { width:16px; height:16px; }
-.eq { display:flex; gap:5px; }
-.eq i { flex:1; height:12px; background:#000; border:1px solid #888; }
-.card input.bid { width:130px; margin-top:6px; border-radius:0; border:0; border-bottom:1px solid #fff; padding:4px 0; background:none; }
-.hint { font-size:.74em; color:#aaa; margin-top:4px; min-height:15px; }
-.remaining { text-align:center; margin:16px 0 0; font-size:.9em; letter-spacing:1px; }
-svg.hex { width:15px; height:15px; vertical-align:middle; }
+/* the phase panel (original: .content / .settings / .text-wrapper / .phase / .timer) */
+.panel { position:relative; min-height:140px; }
+.panel .ring { position:relative; width:130px; height:110px; margin:0 auto; }
+.panel .ring svg { position:absolute; left:5px; top:-5px; width:120px; height:120px; }
+.panel .ring .circle { left:5px; top:-5px; }
+.panel .ring .text-wrapper { left:0; top:-5px; width:130px; height:120px; }   /* the label sits in the middle of the ring */
+.panel .progress-ring__circle { transition:stroke-dashoffset .25s linear; }
+.panel table { border-spacing:0; }
+.panel table td { text-align:left; padding:3px 10px 3px 0; font-size:.78em; }
+.panel table tr.now td { text-decoration:underline; }
+.chip { display:inline-flex; align-items:center; gap:4px; padding:6px 9px; font-size:.78em; font-weight:700; color:#000; }
+.chip svg { width:14px; height:14px; }
+.chip.me { outline:2px solid #fff; outline-offset:2px; }
+.chip.sel { outline:2px solid #fff; outline-offset:2px; }
+.scorerow { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; margin:6px 0 10px; }
+.scorerow .score { cursor:default; }
+.over .scorerow .score { cursor:pointer; }
 
-/* mystery */
-.poster { position:relative; width:100%; aspect-ratio:300/424; background:#111 center/cover no-repeat; border:.75px solid #fff; }
-.poster .badges { position:absolute; left:0; bottom:0; display:flex; }
-.poster .badges span { width:26px; height:26px; display:flex; align-items:center; justify-content:center; }
-.poster .badges svg { width:16px; height:16px; }
-
-/* talent */
-.tabs { display:flex; gap:8px; margin:6px 0 12px; }
-.shop { display:flex; gap:14px; align-items:stretch; min-height:430px; }
-.shop .list { width:150px; flex:none; max-height:520px; overflow-y:auto; }
-.shop .detail { flex:1; min-width:0; border:.75px solid #fff; padding:12px; display:flex; flex-direction:column; gap:10px; }
-.shop .films { width:min(440px,38%); flex:none; max-height:560px; overflow-y:auto; border-left:.75px solid #333; padding-left:12px; }
-.item { cursor:pointer; border:.75px solid #fff; border-radius:3em; padding:2px; display:flex; align-items:center; gap:8px; font-size:.78em; margin-bottom:8px; }
-.item.sel { background:#fff; color:#000; }
-.item .av { width:34px; height:34px; border-radius:50%; flex:none; background:#222; border:.75px solid #888; overflow:hidden; }
-.item .av img { width:100%; height:100%; display:block; object-fit:cover; }
-.item .nm { flex:1; min-width:0; } .item .gl { display:flex; gap:3px; margin-top:2px; } .item .gl svg { width:12px; height:12px; }
-.item.sel .gl svg { filter:invert(1); } .item.gone { opacity:.35; }
-.who { display:flex; gap:14px; align-items:center; }
-.who .big { width:96px; height:96px; border-radius:50%; overflow:hidden; border:.75px solid #888; flex:none; }
-.who .big img { width:100%; height:100%; object-fit:cover; }
-.who .big .nm2 { font-family:HerbusBold, Righteous, sans-serif; }
-.stat { font-size:.78em; color:#ddd; line-height:1.7; }
-.stat svg { width:14px; height:14px; vertical-align:middle; margin-right:3px; }
-.conf { display:inline-block; width:110px; height:11px; vertical-align:middle; position:relative; background:linear-gradient(90deg,#0068ff,#b1b1b1 50%,#ff2500); }
-.conf i { position:absolute; top:2px; height:7px; background:linear-gradient(90deg,transparent 1%,#fff 25%,#fff 75%,transparent); }
-.film { border:1.5px solid #fff; padding:8px 10px; margin-bottom:14px; }
-.film.sel { box-shadow:0 0 0 2px #fff inset; }
-.film .t { font-family:HerbusBold, Righteous, sans-serif; font-size:1.5em; letter-spacing:2px; }
-.film .eq { margin:6px 0; }
-.film .stats { font-size:.76em; margin:4px 0; display:flex; gap:8px; align-items:center; }
-.film .chipsrow { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
-.tag { border:.75px solid #fff; border-radius:2em; padding:2px 10px; font-size:.72em; cursor:pointer; }
-.tag.empty { border-color:#666; color:#999; } .tag.sel { background:#fff; color:#000; }
-.meter { position:relative; height:17px; background:linear-gradient(90deg,#0068ff,#b1b1b1 50%,#ff2500); margin:4px 0; overflow:hidden; }
-.meter .rel { position:absolute; height:50%; top:4px; background:linear-gradient(90deg,transparent 1%,#fff 25%,#fff 75%,transparent); }
-.meter .mk { position:absolute; top:0; width:17px; height:17px; transform:translateX(-50%); }
-.meter .mk svg { width:17px; height:17px; display:block; }
-.meter .bz { position:absolute; top:-1px; transform:translateX(-50%); font-size:12px; }
-
-/* assembly */
-.asm { display:flex; gap:14px; }
-.asm .bk { width:30%; } .asm .rl { width:30%; text-align:right; } .asm .mid { flex:1; }
-.asm h4 { font-size:1.3em; color:#fff; text-shadow:none; margin:6px 0 10px; }
-.bkrow { display:flex; align-items:center; gap:8px; font-size:.82em; padding:4px 0; cursor:pointer; }
-.bkrow.sel { text-decoration:underline; }
-.bkrow .tg { width:20px; height:20px; display:flex; align-items:center; justify-content:center; }
-.bkrow .tg svg { width:12px; height:12px; }
-.mk-opt { display:flex; align-items:center; gap:8px; margin:6px 0; font-size:.8em; }
-.mk-opt .pill { min-width:70px; text-align:center; font-size:1em; }
-.relbox { display:flex; gap:20px; border:.75px solid #fff; padding:12px; margin-top:12px; align-items:center; }
-.relbox .l { flex:1; min-width:0; } .relbox .mkt { width:160px; } .relbox .rb { margin-left:auto; }
-.picker { margin-top:8px; border:.75px solid #888; padding:6px; font-size:.75em; max-height:150px; overflow-y:auto; }
-.picker div { padding:3px 6px; cursor:pointer; } .picker div:hover { background:#fff; color:#000; }
-
-/* preview / season */
-.cols { display:flex; justify-content:space-evenly; gap:6px; margin-top:24px; flex-wrap:nowrap; }
-.cols .col { flex:1; min-width:100px; max-width:160px; text-align:center; }
-.cols .gl { font-size:.78em; margin-bottom:10px; } .cols .gl svg { width:22px; height:22px; display:block; margin:0 auto 4px; }
-.cols .pv { border:.75px solid #fff; margin-bottom:8px; font-size:.82em; display:flex; align-items:center; text-align:left; }
-.cols .pv .tm { width:22px; height:100%; min-height:38px; display:flex; align-items:center; justify-content:center; flex:none; }
-.cols .pv .tm svg { width:13px; height:13px; }
-.cols .pv .tt { font-family:HerbusBold, Righteous, sans-serif; padding:4px 6px; font-size:1.05em; letter-spacing:1px; line-height:1.1; }
-.ringwrap { position:relative; width:min(860px,100%); height:520px; margin:0 auto; }
-.ringwrap canvas { position:absolute; inset:0; width:100%; height:100%; }
-.node { position:absolute; transform:translate(-50%,-50%); text-align:center; font-size:15px; line-height:1.15; pointer-events:none; white-space:nowrap; text-shadow:0 0 6px #000, 0 0 3px #000; }
-.node .nt { font-size:1em; letter-spacing:.5px; max-width:230px; overflow:hidden; text-overflow:ellipsis; }
-.node svg.g { width:20px; height:20px; vertical-align:middle; margin-right:4px; }
-.node.dead { color:#7a7a7a; }
-.side { position:absolute; left:0; top:20px; width:230px; }
-.week { font-size:1.15em; } .wbar { background:#fff; height:34px; margin:6px 0 14px; position:relative; }
-.wbar i { position:absolute; right:0; top:0; bottom:0; background:#000; border-left:0; }
-.wbar svg { position:absolute; right:6px; top:6px; width:22px; height:22px; fill:#000; }
-.headline { font-family:HerbusBold, Righteous, sans-serif; font-size:1.7em; line-height:1.3; letter-spacing:3px; margin:10px 0; text-transform:uppercase; }
-.blurb { font-size:.78em; line-height:1.45; max-width:200px; }
-
-/* game over */
-.over { text-align:center; }
-.over h1 { font-size:2.4em; margin:8px 0; }
-.over .cols2 { display:flex; gap:30px; margin-top:20px; text-align:left; align-items:flex-start; flex-wrap:wrap; }
-.over .logbox { flex:1 1 560px; min-width:0; } .over .award { width:230px; text-align:center; margin:0 auto; }
-.log { border:.75px solid #fff; max-height:420px; overflow-y:auto; font-size:.8em; }
-.log .row { display:flex; justify-content:space-between; gap:12px; padding:9px 10px; border-bottom:.75px solid #fff; }
-.log .row:last-child { border-bottom:0; } .log .pos { color:#3dca3d; } .log .neg { color:#fff; }
-.award h2 { font-size:1.5em; margin:6px 0 10px; }
-.award .sy { font-size:.74em; text-align:left; margin-top:8px; line-height:1.4; }
-/* trades */
-.dot { color:#ff4d6d; font-weight:700; }
-.tcols { display:flex; gap:10px; align-items:flex-start; }
-.tcol { flex:1; min-width:0; max-height:250px; overflow-y:auto; }
-.tarrow { align-self:center; font-size:1.6em; color:#aaa; }
-/* the news: what every studio is doing, and saying */
-#ticker { position:fixed; left:0; right:0; bottom:0; z-index:20; background:#000; border-top:.75px solid grey; display:flex; gap:18px; align-items:center; padding:8px 14px; font-size:.72em; white-space:nowrap; overflow:hidden; }
-#ticker .tk-l { flex:none; border:.75px solid #fff; border-radius:2em; padding:0 9px; }
-#ticker .tk-i { flex:1 1 0; min-width:0; overflow:hidden; text-overflow:ellipsis; opacity:.6; }
-#ticker .tk-i.new { opacity:1; animation:tkin .75s ease; }
-#ticker .tk-i.q { font-style:italic; }
-@keyframes tkin { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
-#stage { padding-bottom:70px; }
-.toast { position:fixed; left:50%; bottom:56px; transform:translateX(-50%); background:#fff; color:#000; padding:8px 18px; border-radius:2em; font-size:.8em; z-index:30; }
-@media (max-width: 900px) {
-  .grid { grid-template-columns:1fr 1fr; } .shop { flex-direction:column; } .shop .films, .shop .list { width:100%; }
-  .asm { flex-direction:column; } .asm .bk, .asm .rl { width:100%; text-align:left; } .head { flex-direction:column; align-items:center; } .spacer { display:none; }
-  .side { position:static; width:auto; text-align:center; } .blurb { margin:auto; }
-}
-@media (max-width: 560px) { .grid { grid-template-columns:1fr; } .cols { flex-wrap:wrap; } }
-/* ── built on the original's CSS (assets/css/original-*.css) ── */
-:root { --color:#22d3e0; }                                  /* the original's button hover glow reads --color */
-.dim { font-size:.75em; color:#8a8a8a; }
-.hint { font-size:.74em; color:#aaa; min-height:15px; text-align:center; }
-/* the phase ring: the original's dashed circle and orbiting dot */
-.ring .circle { left:5px; top:-10px; }
-.ring .progress-ring__circle { transition:stroke-dashoffset .25s linear; }
-/* hexagons: a mystery movie is its rating, and (while open) a timer ring round it */
-.hexs { position:relative; width:100px; height:114px; margin:12px 22px; cursor:pointer; vertical-align:top; transition:transform .25s, opacity .5s, filter .4s; }
-.hexs:hover:not(.closed) { transform:translateY(-3px); }
+/* hexagons: the mystery movies (original: .script.svelte-zy2jbs with the rating inside) */
+.hexs { position:relative; width:100px; height:114px; margin:12px 22px; vertical-align:top; transition:transform .25s, opacity .5s; display:inline-block; }
 .hexs .hexring { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
-.hexs .hexring [data-ring] { filter:drop-shadow(0 0 3px rgba(255,255,255,.7)); }
 .hexs > div { position:absolute; inset:0; margin:0 !important; display:flex; align-items:center; justify-content:center; font-size:1.35em; }
-.hexs.sel { filter:drop-shadow(0 0 10px rgba(255,255,255,.55)); }
-.hexs.closed { opacity:.4; cursor:default; }
-.hexs.fresh { animation:hexIn .7s cubic-bezier(.2,.9,.3,1.2) both; }
+.hexs.fresh { animation:hexIn .8s cubic-bezier(.2,.9,.3,1.2) both; }
 @keyframes hexIn { from { opacity:0; transform:scale(.4) rotate(-25deg); } to { opacity:1; transform:none; } }
 .auction .mybox { min-height:84px; display:flex; flex-direction:column; align-items:center; gap:6px; }
 .auction input.svelte-1j8xc5h { border-bottom:1px solid #fff; width:130px; padding:6px 0; }
 .confirmed.svelte-1j8xc5h:not(.fresh) { animation:none; opacity:.6; transform:translateY(-15px); }
-/* results: only hexagon, winner and bid; each pops in after the last */
 .results .rwrap { animation:popIn .6s cubic-bezier(.2,.9,.3,1.2) both; }
 @keyframes popIn { from { opacity:0; transform:scale(.5); } to { opacity:1; transform:none; } }
 .results .bid.svelte-1nlw3im { display:flex; align-items:center; justify-content:center; gap:5px; height:26px; margin-top:6px; animation:none; }
 .bid svg { width:13px; height:13px; flex:none; }
 .left .bid.svelte-1nlw3im { display:flex; align-items:center; gap:4px; font-size:.78em; height:24px; }
-/* a redraw must not replay animations: only new things (.fresh) animate */
+.remaining { text-align:center; margin:16px 0 0; font-size:.9em; letter-spacing:1px; }
+
+/* animate once: only new things (.fresh) play their entrance, a redraw never replays them */
 .bid.svelte-1nlw3im:not(.fresh) { animation:none; }
 .results .bid.svelte-1nlw3im.fresh { animation:none; }
 .owner.svelte-1pd0inp:not(.fresh) { animation:none; }
 .wrapper.svelte-1pd0inp.fade.settled { animation:none; opacity:.65; }
+.wrapper.svelte-1pd0inp.fade { transition:opacity .6s; }
 .script.svelte-1cwgam3.fresh { animation:cardIn .6s ease both; }
 @keyframes cardIn { from { opacity:0; transform:translateY(14px) scale(.97); } to { opacity:1; transform:none; } }
 .timer.svelte-1pd0inp { box-shadow:0 0 6px rgba(255,255,255,.6); }
 .chat .row .them:not(.fresh), .chat .row .you:not(.fresh) { animation:none !important; }
-/* the chat sits in the detail panel */
-.shop .detail .chat { max-height:250px; overflow-y:auto; margin:4px 0; }
-.shop .detail .chat.offerwrap { overflow:visible; max-height:none; }
-.chat .empty { color:#999; text-align:center; padding:30px 0; }
+/* the original's card is nowrap and clips what overflows it, so an inline box falls off the right edge: put it on its own line under the card */
+.script.svelte-1cwgam3 input.svelte-1pd0inp { display:block; border:1px solid #9a9a9a; border-radius:3em; padding:5px 14px; width:140px; margin:10px 0 10px 25px; text-align:center; background:#000; }
+.script.svelte-1cwgam3 input.svelte-1pd0inp:focus { border-color:#fff; outline:none; box-shadow:0 0 8px rgba(255,255,255,.4); }
+
+/* talent: lists, chat, offer rows */
+.item.svelte-1vr6bv2 img { object-fit:cover; background:#222; }
+.item.svelte-1vr6bv2 .team-ico { width:30px; height:30px; margin:5px 0 5px 5px; border-radius:50%; display:flex; align-items:center; justify-content:center; flex:none; }
+.item.svelte-1vr6bv2 .team-ico svg { width:16px; height:16px; }
+.item.svelte-1vr6bv2 .gl { display:flex; gap:3px; margin-top:2px; }
+.item.svelte-1vr6bv2 .gl svg { width:12px; height:12px; }
+.item.svelte-1vr6bv2.selected .gl svg { filter:invert(1); }
+.dot { color:#ff4d6d; font-weight:700; }
+.list-col { min-width:125px; width:20%; max-height:560px; overflow-y:auto; }
+.detail-col { width:80%; border:.75px solid #fff; padding:14px; margin-left:10px; min-height:420px; }
+.shopwrap { display:flex; gap:0; }
+.chat { max-height:250px; overflow-y:auto; margin:4px 0; }
+.chat.offerwrap { overflow:visible; max-height:none; }
+.chat .empty { color:#999; text-align:center; padding:26px 0; }
 .chat .row.them { display:flex; align-items:center; margin-bottom:5px; }
 .chat .status { opacity:.75; }
-.chat .say { opacity:.8; margin-top:2px; }
 .chat button { font-size:.9em; padding:2px 10px; }
 .chat .row.offer { text-align:left; }
-.chat select.svelte-h298a { width:auto; min-width:92px; }
-.chat input.svelte-h298a[type=number], .chat input.svelte-1gwczwk[type=number] { width:44px; text-align:center; border-bottom:1px solid #888; }
-.chat input.svelte-h298a[type=text] { border-bottom:1px solid #888; }
-button, input, select, textarea { font-family:'Space Mono','Courier New',monospace; }
 .chat select.equity { width:46px !important; min-width:0 !important; padding:4px 2px !important; text-align:center; }
-/* the bid box on a card: the original draws it with no border, so it was invisible */
-.script.svelte-1cwgam3 input.svelte-1pd0inp { border:1px solid #9a9a9a; border-radius:3em; padding:5px 14px; width:140px; margin:8px 0 0 25px; text-align:center; background:#000; }
-.script.svelte-1cwgam3 input.svelte-1pd0inp:focus { border-color:#fff; outline:none; box-shadow:0 0 8px rgba(255,255,255,.4); }
-/* a closed movie stays on the table, faded, whether it sold or not */
-.wrapper.svelte-1pd0inp.fade { transition:opacity .6s; }
+.chat select.svelte-h298a, .chat select.svelte-1gwczwk { width:auto; min-width:92px; }
+.chat input.svelte-h298a[type=number], .chat input.svelte-1gwczwk[type=number] { width:48px; text-align:center; border-bottom:1px solid #888; }
+.stats-wrap { display:flex; gap:20px; }
+.stats-wrap .stats { width:50%; } .stats-wrap .log { width:50%; }
+.portrait { width:130px; height:130px; border-radius:50%; overflow:hidden; border:.75px solid #888; flex:none; }
+.portrait img { width:100%; height:100%; object-fit:cover; }
+.conf { display:inline-block; width:110px; height:11px; vertical-align:middle; position:relative; background:linear-gradient(90deg,#0068ff,#b1b1b1 50%,#ff2500); }
+.conf i { position:absolute; top:2px; height:7px; background:linear-gradient(90deg,transparent 1%,#fff 25%,#fff 75%,transparent); }
+.cast-item.svelte-lejji6 { position:relative; cursor:default; border:.75px solid #fff; border-radius:3em; padding:3px 18px; min-width:150px; text-align:center; font-size:.8em; margin-bottom:8px; }
+.cast-item.svelte-lejji6 .arrow { cursor:pointer; position:absolute; top:50%; transform:translateY(-50%); }
+.cast-item.svelte-lejji6 .gl { display:flex; justify-content:center; gap:3px; margin-top:2px; }
+.cast-item.svelte-lejji6 .gl svg { width:12px; height:12px; }
+.cast-item.svelte-lejji6.on { background:#fff; color:#000; }
+.cast-item.svelte-lejji6.on .gl svg { filter:invert(1); }
+
+/* films (original ScriptDetail: .script.svelte-ezxij8) */
+.stats-line { padding:4px 8px; font-size:.78em; display:flex; gap:8px; align-items:center; }
+.meter { position:relative; height:17px; background:linear-gradient(90deg,#0068ff,#b1b1b1 50%,#ff2500); margin:4px 0; overflow:hidden; }
+.meter .rel { position:absolute; height:50%; top:4px; background:linear-gradient(90deg,transparent 1%,#fff 25%,#fff 75%,transparent); }
+.meter .mk { position:absolute; top:0; width:17px; height:17px; transform:translateX(-50%); }
+.meter .mk svg { width:17px; height:17px; display:block; }
+.meter .bz { position:absolute; top:-1px; transform:translateX(-50%); font-size:12px; }
+svg.hex { width:15px; height:15px; vertical-align:middle; }
+
+/* assembly: backlog / releasing, then one assembler per film */
+.dd { position:relative; display:inline-block; width:170px; height:41px; border-radius:32px; margin:0 3px 6px 0; border:1.5px solid #fff; text-align:center; vertical-align:middle; cursor:pointer; color:#000; }
+.dd .sel { display:flex; justify-content:center; align-items:center; height:100%; font-size:.8em; overflow:hidden; border-radius:32px; }
+.dd.locked { cursor:default; }
+.dd .options { top:100%; position:absolute; width:100%; background:#1c1c20; color:#fff; border-radius:.5em; border:.75px solid grey; padding:.2em; z-index:55; text-align:center; }
+.dd .option { display:flex; justify-content:center; border-radius:.5em; padding:3px 0; font-size:.78em; cursor:pointer; }
+.dd .option:hover { background:#0058b4; }
+.mk-row { display:flex; align-items:center; gap:8px; justify-content:center; margin:4px 0; font-size:.8em; }
+.mk-row label { cursor:pointer; padding:2px 12px; border:.75px solid #fff; border-radius:2em; min-width:70px; text-align:center; }
+.mk-row input[type=radio] { display:none; }
+.mk-row input[type=radio]:checked + label { background:#fff; color:#000; }
+.relbtn { padding:20px 50px; border:1.5px solid #fff; font-size:1em; }
+.relbtn:hover:not(:disabled) { color:#000; background:#fff; font-weight:bolder; }
+.asm-script { border:1.5px solid #fff; padding:10px; width:92%; margin:0 auto 26px; display:flex; gap:20px; align-items:center; flex-wrap:wrap; }
+.asm-script .film { flex:1 1 320px; }
+
+/* the season ring */
+.ringwrap { position:relative; width:min(860px,100%); height:520px; margin:0 auto; }
+.ringwrap canvas { position:absolute; inset:0; width:100%; height:100%; }
+.node { position:absolute; transform:translate(-50%,-50%); text-align:center; font-size:15px; line-height:1.15; pointer-events:none; white-space:nowrap; text-shadow:0 0 6px #000, 0 0 3px #000; }
+.node .nt { letter-spacing:.5px; max-width:230px; overflow:hidden; text-overflow:ellipsis; }
+.node svg.g { width:20px; height:20px; vertical-align:middle; margin-right:4px; }
+.node.dead { color:#7a7a7a; }
+.side { position:absolute; left:0; top:20px; width:230px; }
+.side .type { background:#fff; height:34px; margin:6px 0 14px; position:relative; }
+.side .type svg { position:absolute; right:6px; top:6px; width:22px; height:22px; fill:#000; }
+.headline { font-family:HerbusBold, Righteous, sans-serif; font-size:1.7em; line-height:1.3; letter-spacing:3px; margin:10px 0; text-transform:uppercase; }
+.blurb { font-size:.78em; line-height:1.45; max-width:200px; }
+
+/* game over */
+.over h1 { text-align:center; font-size:2.4em; margin:8px 0; }
+.over .wrapper { display:flex; gap:30px; margin-top:20px; align-items:flex-start; flex-wrap:wrap; justify-content:center; }
+.over .logcol { flex:1 1 560px; min-width:0; max-width:760px; }
+.over .awardcol { width:240px; text-align:center; }
+.poster { position:relative; width:100%; aspect-ratio:300/424; background:#111 center/cover no-repeat; border:.75px solid #fff; }
+.poster .badges { position:absolute; left:0; bottom:0; display:flex; }
+.poster .badges span { width:26px; height:26px; display:flex; align-items:center; justify-content:center; }
+.poster .badges svg { width:16px; height:16px; }
+.toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#fff; color:#000; padding:8px 18px; border-radius:2em; font-size:.8em; z-index:30; }
+@media (max-width: 900px) { .shopwrap { flex-direction:column; } .list-col, .detail-col { width:100%; margin-left:0; } .stats-wrap { flex-direction:column; } .side { position:static; width:auto; } }
 </style>
 </head>
 <body>
 <div id="app">
   <div class="bar"><div>SOLO / HOLLYWOOD</div><div class="logo" id="logo"></div><div><span class="link" id="again-top">RESTART</span><a href="#" id="timers-top"></a></div></div>
   <div id="stage"></div>
-  <div id="ticker" aria-live="polite"></div>
 </div>
 <script src="scripts-data.js"></script>
 <script src="data.js"></script>
@@ -262,11 +187,12 @@ button, input, select, textarea { font-family:'Space Mono','Courier New',monospa
 (function () {
   const D = HollywoodData, H = Hollywood, B = HollywoodBots;
   const $ = s => document.querySelector(s);
-  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const m$ = n => (n < 0 ? '$-' : '$') + Math.abs(Math.round(n * 10) / 10) + 'M';   // the original writes "$-100M"
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const m$ = n => (n < 0 ? '$-' : '$') + Math.abs(Math.round(n * 10) / 10) + 'M';           // the original writes "$-100M"
   const teamOf = i => D.TEAMS[i];
+  const capital = w => w.charAt(0).toUpperCase() + w.slice(1);
 
-  // ── glyphs: the 8 genres and the team shapes (the original used images; these are redrawn) ───────────
+  // ── glyphs: the 8 genres and the team shapes. The original's own icons are used where they were recovered. ─────
   const GLYPH = {
     'cyberpunk':     '<circle cx="12" cy="12" r="10"/><rect x="3" y="9" width="18" height="5.5" rx="2.5" fill="#000"/><rect x="11" y="9" width="2" height="4" fill="currentColor"/>',
     'hard sci-fi':   '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3.6" fill="#000"/><circle cx="12" cy="12" r="1.3"/>',
@@ -282,21 +208,17 @@ button, input, select, textarea { font-family:'Space Mono','Courier New',monospa
     tri: '<path d="M12 3l9 17h-5l-4-8-4 8H3z"/>', funnel: '<path d="M2 4h20L14 14v7h-4v-7z"/>', slab: '<path d="M6 5h16l-4 14H2z"/>',
     ring: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4" fill="#000"/>', drop: '<path d="M12 2C17 9 19 12 19 15a7 7 0 0 1-14 0c0-3 2-6 7-13z"/>',
   };
-  // The original's own art is used where it was recovered (five team icons, the space-opera genre icon, white on transparent);
-  // the rest are redrawn above. A recovered icon is tinted with a CSS filter so it works on any colour.
   const img = (href, black) => '<image href="' + href + '" width="24" height="24" preserveAspectRatio="xMidYMid meet" style="filter:' + (black ? 'brightness(0)' : 'none') + '"/>';
   const glyph = (g, color) => '<svg class="g" viewBox="0 0 24 24" fill="' + (color || '#fff') + '" style="color:#000">' + (D.GENRE_ICONS[g] ? img(D.GENRE_ICONS[g], color && color !== '#fff') : (GLYPH[g] || '')) + '</svg>';
   const tglyph = (i, fill) => '<svg viewBox="0 0 24 24" fill="' + (fill || '#000') + '">' + (D.TEAM_ICONS[teamOf(i).id] ? img(D.TEAM_ICONS[teamOf(i).id], !fill || fill !== '#fff') : TEAMGLYPH[teamOf(i).icon]) + '</svg>';
   const HEX = '<svg class="hex" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l8.5 5v10L12 22l-8.5-5V7z"/></svg>';
   const BOLT = '<span style="font-size:.95em">&#x26A1;&#xFE0E;</span>';
-  const LOGO = '<svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l6 8H6zM12 12l6 8H6z"/></svg>';
-  $('#logo').innerHTML = LOGO;
+  $('#logo').innerHTML = '<svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l6 8H6zM12 12l6 8H6z"/></svg>';
   // The titles were set in Herbus Bold (a paid font by Eliott Grunewald). If a licensed copy is dropped in assets/fonts/, use it.
   fetch('assets/fonts/Herbus-Bold.otf').then(r => (r.ok ? r.arrayBuffer() : null)).then(buf => {
     if (buf) new FontFace('HerbusBold', buf).load().then(f => { document.fonts.add(f); }).catch(() => {});
   }).catch(() => {});
 
-  // avatars for the talent: abstract, deterministic, greyscale
   function hash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
   const avCache = {};
   function avatar(name) {
@@ -312,7 +234,7 @@ button, input, select, textarea { font-family:'Space Mono','Courier New',monospa
   function posterUrl(sc) {
     if (sc.poster) return 'assets/posters/' + encodeURI(sc.img);
     const hue = GENRE_HUE[sc.genre] || 0;
-    const words = sc.title.toUpperCase().split(' '); let lines = [], cur = '';
+    const words = String(sc.title).toUpperCase().split(' '); let lines = [], cur = '';
     words.forEach(w => { if ((cur + ' ' + w).trim().length > 11) { lines.push(cur); cur = w; } else cur = (cur + ' ' + w).trim(); }); lines.push(cur);
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 424"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(' + hue + ',70%,22%)"/><stop offset="1" stop-color="hsl(' + ((hue + 60) % 360) + ',80%,8%)"/></linearGradient></defs><rect width="300" height="424" fill="url(#g)"/><circle cx="220" cy="120" r="70" fill="hsl(' + hue + ',80%,55%)" opacity=".35"/>' +
       lines.map((l, i) => '<text x="18" y="' + (250 + i * 38) + '" font-family="Righteous,Arial" font-size="32" fill="#fff">' + esc(l) + '</text>').join('') + '</svg>';
@@ -321,25 +243,23 @@ button, input, select, textarea { font-family:'Space Mono','Courier New',monospa
 
   // ── the game ───────────────────────────────────────────────────────────────
   const ME = 0;
-  // TIMING AND PSYCHOLOGY (the reasons are written out in DESIGN.md). The two auctions are paced by the engine's own clock,
-  // movie by movie; every other phase has one plain countdown, and a READY button to end it early.
-  const SECS = { shopping: 120, assembly: 70, preview: 6 };
+  // TIMING AND PSYCHOLOGY (the reasons are written out in DESIGN.md). The two auctions are paced by the engine's own clock; every
+  // other phase has one plain countdown, and a READY button to end it early.
+  const SECS = { mysteryResults: 8, shopping: 120, assembly: 70, preview: 6 };
   const AFTER_LAST_CLOSE = 1800;                  // a beat to see the last movie close before the next screen
   let S = null;                                   // the true state; the screen only ever shows H.view(S, ME)
   let cfgUI = { teams: 4, timers: true };
   let ui = {};
-  let timer = null;                               // { end, total, label }: the phase countdown outside the auctions
+  let timer = null;                               // { end, total }: the phase countdown outside the auctions
   let hold = null;                                // a screen shown a little longer: { until, season, week, events }
-  let toastEl = null;
-  let clockAt = 0;                                // performance.now() when S.clock was last advanced
-  let closedAt = null;                            // when the last movie closed
-  const shownFrac = {};                           // what each timer bar currently shows, so it can ease back up
+  let toastEl = null, clockAt = 0, closedAt = null;
+  const shownFrac = {};
 
   function newGame() {
     const fixed = parseInt(new URLSearchParams(location.search).get('seed'), 10);      // ?seed=N replays the same deal
-    S = H.init({ teams: cfgUI.teams, mysteryCount: Math.max(3, cfgUI.teams), scottishCount: cfgUI.teams * 5, bids: 12, timing: { paced: cfgUI.timers } },
+    S = H.init({ teams: cfgUI.teams, scottishCount: cfgUI.teams * 5, bids: 12, timing: { paced: cfgUI.timers } },
       { seed: Number.isInteger(fixed) ? fixed >>> 0 : (Math.random() * 4294967295) >>> 0, humans: [ME] });
-    ui = { tab: 'directors', dir: null, film: null, pick: null, err: '', seen: {}, fresh: [], reveal: {}, hire: {}, mysel: null, bidAt: {} };
+    ui = { tab: 'directors', dir: null, err: '', seen: {}, fresh: [], reveal: {}, open: null, mk: {}, logTeam: ME, award: 0 };
     timer = null; hold = null; clockAt = performance.now(); closedAt = null;
     Object.keys(shownFrac).forEach(k => { delete shownFrac[k]; });
     render();
@@ -348,8 +268,7 @@ button, input, select, textarea { font-family:'Space Mono','Courier New',monospa
   const paced = () => !!S && S.config.timing.paced && (S.phase === 'mystery' || S.phase === 'scottish');
   const nowClock = () => (paced() ? S.clock + (performance.now() - clockAt) : S.clock);
   const announced = () => H.auctionScripts(S).filter(x => S.clock >= x.opensAt);
-  // New things animate in once; a redraw must not replay every animation. isFresh(key) is true the first time it is asked.
-  function isFresh(key) { if (ui.seen[key]) return false; ui.fresh.push(key); return true; }
+  function isFresh(key) { if (ui.seen[key]) return false; ui.fresh.push(key); return true; }          // true the first time asked
 
   function toast(msg) {
     if (toastEl) toastEl.remove();
@@ -360,48 +279,45 @@ button, input, select, textarea { font-family:'Space Mono','Courier New',monospa
     try { S = H.act(S, ME, action); ui.err = ''; render(); return true; }
     catch (e) { ui.err = e.message; if (!quiet) toast(e.message); render(); return false; }
   }
-
-  function enter(phase) {                                 // called whenever a phase begins
+  function enter(phase) {
     const k = H.isAssembly(phase) ? 'assembly' : H.isPreview(phase) ? 'preview' : phase;
-    timer = cfgUI.timers && SECS[k] ? { end: Date.now() + SECS[k] * 1000, total: SECS[k] * 1000, label: D.PHASE_LABEL[phase] } : null;
+    timer = cfgUI.timers && SECS[k] ? { end: Date.now() + SECS[k] * 1000, total: SECS[k] * 1000 } : null;
     clockAt = performance.now(); closedAt = null;
-    if (phase === 'mystery') ui.mysel = null;
-    if (phase === 'shopping') { ui.tab = 'directors'; ui.dir = null; ui.film = null; }
-    if (H.isAssembly(phase)) { ui.film = null; ui.pick = null; }
+    if (phase === 'shopping') { ui.tab = 'directors'; ui.dir = null; }
+    if (H.isAssembly(phase)) ui.open = null;
+    if (phase === 'gameOver') { ui.logTeam = ME; ui.award = 0; ui.awardAt = Date.now(); }
   }
   function go() {                                          // finish the phase: bots catch up, then the engine moves on
     S = B.run(S);
     const before = S.phase;
     S = H.advance(S);
-    if (H.isRelease(before)) {
-      hold = { until: Date.now() + (window.__hollywoodFast ? (typeof window.__hollywoodFast === 'number' ? window.__hollywoodFast : 80) : 3600), season: before, week: S.weekend, events: S.events, phase: before, last: S.phase !== before };
-    }
+    if (H.isRelease(before)) hold = { until: Date.now() + (window.__hollywoodFast ? (typeof window.__hollywoodFast === 'number' ? window.__hollywoodFast : 80) : 3600), season: before, week: S.weekend, events: S.events, phase: before };
     enter(S.phase); render();
   }
   function tick() {
     if (!S) return;
     const now = Date.now();
-    if (hold) {                                           // the last weekend stays up a moment, then the next screen
+    if (hold) {
       if (now < hold.until) { renderTimerOnly(); return; }
       hold = null;
-      if (H.isRelease(S.phase)) go(); else render();       // straight into the next weekend, no empty frame between
+      if (H.isRelease(S.phase)) go(); else render();
       return;
     }
-    if (S.phase === 'welcome' || S.phase === 'gameOver') return;
-    if (H.isRelease(S.phase)) { go(); return; }           // run the next weekend
+    if (S.phase === 'welcome') return;
+    if (S.phase === 'gameOver') { if (!window.__hollywoodFast && now - (ui.awardAt || 0) > 4500) { ui.awardAt = now; ui.award++; render(); } return; }   // the awards turn by themselves
+    if (H.isRelease(S.phase)) { go(); return; }
     let changed = false;
-    if (paced()) {                                        // the auction clock: movies are announced, timers fall, movies close
-      const t = performance.now(), before = announced().length + ':' + H.auctionScripts(S).filter(x => x.closed).length;
+    if (paced()) {
+      const key = () => announced().length + ':' + H.auctionScripts(S).filter(x => x.closed).length + ':' + (S.mystery.resolved ? 1 : 0), before = key(), t = performance.now();
       S = H.tick(S, t - clockAt); clockAt = t;
-      if (before !== announced().length + ':' + H.auctionScripts(S).filter(x => x.closed).length) changed = true;
+      if (before !== key()) changed = true;
     }
     ui.beat = (ui.beat || 0) + 1;
     if (ui.beat % 2 === 0 && (S.phase === 'scottish' || S.phase === 'mystery' || S.phase === 'shopping' || H.isAssembly(S.phase))) {
-      // the bots move a little at a time (one move per studio per half second) so bidding, hiring and trading feel live
       S.teams.forEach(t => { if (!t.human) { const a = B.next(S, t.id); if (a) { try { S = H.act(S, t.id, a); if (a.type !== 'ready') changed = true; } catch (e) { /* skip */ } } } });
     }
     if (changed) render();
-    if (paced() && H.allClosed(S)) {                      // the last movie has closed: a beat, then on to the next screen
+    if (paced() && H.allClosed(S)) {
       if (closedAt == null) closedAt = now; else if (now - closedAt > AFTER_LAST_CLOSE) { closedAt = null; go(); return; }
     } else closedAt = null;
     if (timer && now >= timer.end) { go(); return; }
@@ -409,62 +325,72 @@ button, input, select, textarea { font-family:'Space Mono','Courier New',monospa
   }
   setInterval(tick, 250);
 
-  // The timer bars and hexagon rings move every frame, outside the redraw, so they glide: they fall in real time and, when a bid
-  // refills them, ease back up instead of snapping.
+  // The timer bars move every frame, outside the redraw: they fall in real time and ease back up when a bid refills them.
   function frame() {
-    if (paced()) {
-      const c = nowClock(), win = S.config.timing[S.phase === 'mystery' ? 'mystery' : 'scottish'].windowMs;
-      document.querySelectorAll('[data-timer],[data-ring]').forEach(el => {
-        const id = el.dataset.timer || el.dataset.ring, sc = S.scripts.find(x => x.id === id);
+    if (paced() && S.phase === 'scottish') {
+      const c = nowClock(), win = S.config.timing.scottish.windowMs;
+      document.querySelectorAll('[data-timer]').forEach(el => {
+        const id = el.dataset.timer, sc = S.scripts.find(x => x.id === id);
         if (!sc) return;
         const target = sc.closed ? 0 : Math.max(0, Math.min(1, (sc.deadline - c) / win));
         let cur = shownFrac[id] == null ? target : shownFrac[id];
         cur = target > cur + 0.01 ? cur + (target - cur) * 0.2 : target;
         shownFrac[id] = cur;
-        if (el.dataset.timer) el.style.width = (cur * 100).toFixed(2) + '%';
-        else el.setAttribute('stroke-dashoffset', ((1 - cur) * 100).toFixed(2));
+        el.style.width = (cur * 100).toFixed(2) + '%';
       });
     }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 
-  // ── screens ────────────────────────────────────────────────────────────────
-  function seasonsTable(v) {
-    const cur = v.season;
-    return '<table class="seasons"><tr><th></th><th>BOX OFFICE</th><th>WEEKS</th></tr>' +
-      D.SEASONS.map(s => '<tr class="' + (cur === s && H.isRelease(v.phase) ? 'now' : '') + '"><td>' + s.toUpperCase() + '</td><td>' + m$(v.config.pools[s]) + '</td><td>' + v.config.weeks[s] + '</td></tr>').join('') + '</table>';
+  // ── the original's camera flashes (Flashes.svelte): after a random second, then every 3s, a flash at a random place for 0.4s ──
+  function addFlash() {
+    const box = $('#flashes'); if (!box) return;
+    const f = document.createElement('div');
+    f.className = 'camera-flash svelte-1xx0gbf';
+    f.style.setProperty('--x-pos', Math.round(Math.random() * window.innerWidth) + 'px');
+    f.style.setProperty('--y-pos', Math.round(Math.random() * window.innerHeight - 500) + 'px');
+    f.innerHTML = '<div class="source-spread svelte-1xx0gbf"></div><div class="source svelte-1xx0gbf"></div><div class="source-beam svelte-1xx0gbf"></div><div class="source-beam vertical svelte-1xx0gbf"></div>';
+    box.appendChild(f);
+    setTimeout(() => f.remove(), 400);
   }
-  function chips(v) {
-    const st = {}; H.standings(v).forEach(x => { st[x.team] = x.profit; });
-    return '<div class="chips">' + v.teams.slice().sort((a, b) => st[b.id] - st[a.id]).map(t =>
-      '<span class="chip' + (t.id === ME ? ' me' : '') + '" style="background:' + teamOf(t.id).hex + '">' + tglyph(t.id) + m$(st[t.id]) + '</span>').join('') + '</div>';
-  }
-  // The phase ring: the original's dashed circle with a dot that travels round it (.progress-ring__circle / .circle / .dot).
+  setTimeout(() => { addFlash(); setInterval(addFlash, 3000); }, Math.ceil(1000 * Math.random()));
+
+  // ── the panel at the top of every screen: the seasons table, the phase and its timer (original .content.svelte-p7gn8l) ──
   function ringHtml(label, sub, frac) {
     const f = Math.max(0, Math.min(1, frac)), R = 56;
     return '<div class="ring" id="ring"><svg viewBox="0 0 120 120"><circle class="progress-ring__circle svelte-1gf06yk" cx="60" cy="60" r="' + R + '" fill="none" stroke="#fff" stroke-width="1.2" stroke-dashoffset="' + ((1 - f) * 30).toFixed(1) + '"/></svg>' +
       '<div class="circle svelte-1gf06yk" style="--degrees:' + (360 * (1 - f)).toFixed(1) + 'deg"><div class="dot svelte-1gf06yk"></div></div>' +
-      '<div class="txt"><div>' + esc(label) + '</div><div>' + esc(sub) + '</div></div></div>';
+      '<div class="text-wrapper svelte-p7gn8l"><div class="phase svelte-p7gn8l">' + esc(label) + '</div><div class="timer svelte-p7gn8l">' + esc(sub) + '</div></div></div>';
   }
   function timerRing(v) {
-    const label = hold ? D.PHASE_LABEL[hold.phase] : D.PHASE_LABEL[v.phase];
-    if (paced()) {                                        // in the auctions the ring counts the movies closed, not seconds
-      const list = H.auctionScripts(v), closed = list.filter(x => x.closed).length;
-      return ringHtml(label, closed + '/' + list.length + ' CLOSED', 1 - closed / Math.max(1, list.length));
+    const label = D.PHASE_LABEL[hold ? hold.phase : v.phase];
+    if (paced()) {
+      if (v.phase === 'mystery') return ringHtml(label, Math.max(0, Math.ceil((v.config.timing.mystery.totalMs - nowClock()) / 1000)) + 's', 1 - nowClock() / v.config.timing.mystery.totalMs);
+      const list = v.scripts.filter(x => x.lot === 'scottish'), closed = list.filter(x => x.closed).length;
+      return ringHtml(label, closed + '/' + list.length, 1 - closed / Math.max(1, list.length));
     }
     if (!timer) return ringHtml(label, '', 1);
     const left = Math.max(0, timer.end - Date.now());
     return ringHtml(label, Math.ceil(left / 1000) + 's', left / timer.total);
   }
-  function header(v) {
-    return '<div class="head"><div>' + seasonsTable(v) + '</div><div style="flex:1">' + timerRing(v) + '</div><div class="spacer"></div></div>';
+  function panel(v) {
+    const cur = v.season;
+    return '<div class="panel"><div class="content svelte-p7gn8l"><div class="settings svelte-p7gn8l"><table class="svelte-p7gn8l"><tr><td></td><td>BOX OFFICE</td><td>WEEKS</td></tr>' +
+      D.SEASONS.map(s => '<tr class="' + (cur === s && H.isRelease(v.phase) ? 'now' : '') + '"><td>' + s.toUpperCase() + '</td><td>' + m$(v.config.pools[s]) + '</td><td>' + v.config.weeks[s] + '</td></tr>').join('') +
+      '</table></div><div style="flex:1">' + timerRing(v) + '</div></div></div>';
   }
   function renderTimerOnly() {
     const r = $('#ring'); if (!r || !S) return;
-    const v = V(); const html = timerRing(v);
-    const tmp = document.createElement('div'); tmp.innerHTML = html; r.replaceWith(tmp.firstChild);
+    const tmp = document.createElement('div'); tmp.innerHTML = timerRing(V()); r.replaceWith(tmp.firstChild);
   }
+  // The row of team scores (original TotalScore): best first. At the end of the game each one is a button for that studio's log.
+  function totalScore(v, picked) {
+    const st = {}; H.standings(v).forEach(x => { st[x.team] = x.profit; });
+    return '<div class="total-score svelte-1nk9zb7 scorerow">' + v.teams.slice().sort((a, b) => st[b.id] - st[a.id]).map(t =>
+      '<div class="score svelte-1nk9zb7" data-score="' + t.id + '"><span class="chip' + (picked != null ? (t.id === picked ? ' sel' : '') : (t.id === ME ? ' me' : '')) + '" style="background:' + teamOf(t.id).hex + '">' + tglyph(t.id) + m$(st[t.id]) + '</span></div>').join('') + '</div>';
+  }
+  const head = v => panel(v) + totalScore(v) + '<div class="err">' + esc(ui.err || '') + '</div>';
 
   function render() {
     if (!S) return;
@@ -481,75 +407,49 @@ button, input, select, textarea { font-family:'Space Mono','Courier New',monospa
     $('#stage').innerHTML = html;
     bind(v);
     ui.fresh.forEach(k => { ui.seen[k] = true; }); ui.fresh = [];
-    renderTicker(v);
     ['chat', 'tchat'].forEach(id => { const c = document.getElementById(id); if (c) c.scrollTop = c.scrollHeight; });
     if (keep) { const el = document.querySelector('[data-keep="' + keep.k + '"]'); if (el) { el.value = keep.val; el.focus(); try { el.setSelectionRange(keep.pos, keep.pos); } catch (e) { /* number inputs */ } } }
     if (document.getElementById('ringwrap')) drawRing();
   }
 
-  function renderTicker(v) {
-    const el = $('#ticker'); if (!el) return;
-    const items = v.phase === 'welcome' ? [] : v.feed.slice(-4);
-    el.style.display = items.length ? 'flex' : 'none';
-    el.innerHTML = '<span class="tk-l">NEWS</span>' + items.map((f, i) =>
-      '<span class="tk-i' + (i === items.length - 1 ? ' new' : '') + (f.quote ? ' q' : '') + '"><b style="color:' + teamOf(f.team).hex + '">' + esc(teamOf(f.team).name.toUpperCase()) + '</b> ' + (f.quote ? '“' + esc(f.text) + '”' : esc(f.text)) + '</span>').join('');
-  }
-
+  // ── welcome ────────────────────────────────────────────────────────────────
   function welcome() {
-    return '<div class="flare" style="left:8%;top:-60px;width:260px;height:260px"></div><div class="flare" style="right:6%;top:-120px;width:420px;height:420px;animation-delay:1.3s"></div><div class="flare" style="left:48%;top:30%;width:300px;height:300px;animation-delay:2.4s"></div>' +
-      '<div class="welcome"><img class="logo" src="../../../shared/covers/hollywood-cover.webp" alt="" onerror="this.outerHTML=\'<h1 class=title-font style=font-size:3.4em>HOLLYWOOD</h1>\'">' +
-      '<p>Buy scripts. Hire talent. Release in Spring, Summer and Holiday. Biggest profit wins.</p>' +
-      '<p>YOU ARE <b style="color:' + teamOf(ME).hex + '">' + teamOf(ME).name.toUpperCase() + '</b>.</p>' +
+    return '<div class="flash-container svelte-lfpzt5" id="flashes"></div><div class="welcome"><img class="logo" src="../../../shared/covers/hollywood-cover.webp" alt="" onerror="this.outerHTML=\'<h1 style=font-size:3.4em>HOLLYWOOD</h1>\'">' +
+      '<p>YOU ARE <b style="color:' + teamOf(ME).hex + '">' + teamOf(ME).name.toUpperCase() + '</b></p>' +
       '<div class="row">STUDIOS ' + [3, 4, 5, 6].map(n => '<span class="pill' + (cfgUI.teams === n ? ' on' : '') + '" data-teams="' + n + '">' + n + '</span>').join('') + '</div>' +
       '<div class="row"><span class="pill' + (cfgUI.timers ? ' on' : '') + '" id="timers">TIMERS ' + (cfgUI.timers ? 'ON' : 'OFF') + '</span></div>' +
       '<button class="go" id="start">START</button></div>';
   }
 
   // ── the auctions ───────────────────────────────────────────────────────────
-  // A hexagon is a mystery movie: its rating inside (the number the original shows) and, while it is open, an outer ring that is its
-  // timer. Nothing else about the movie is shown. The ring falls with time and is refilled by any bid (nobody sees the amount).
   const HEX_OUT = 'M50 2 L97 29 L97 85 L50 112 L3 85 L3 29 Z', HEX_IN = 'M50 13 L87.6 34.6 L87.6 79.4 L50 101 L12.4 79.4 L12.4 34.6 Z';
   function hexEl(sc, o) {
     o = o || {};
-    const num = String(sc.rating / 10);                                    // the original prints rating / 10 as it is: 6.2, 8
-    return '<div class="script svelte-zy2jbs hexs' + (o.sel ? ' sel' : '') + (o.closed ? ' closed' : '') + (o.fresh ? ' fresh' : '') + '"' + (o.id ? ' data-hex="' + sc.id + '"' : '') + '>' +
-      '<svg class="hexring" viewBox="0 0 100 114"><path d="' + HEX_IN + '" fill="' + (o.sel ? 'rgba(255,255,255,.1)' : 'none') + '" stroke="rgba(255,255,255,.55)" stroke-width="1.4"/>' +
-      '<path d="' + HEX_OUT + '" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="1"/>' +
-      (o.ring ? '<path d="' + HEX_OUT + '" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="0" data-ring="' + sc.id + '"/>' : '') + '</svg>' +
-      '<div class="svelte-zy2jbs">' + num + '</div></div>';
+    return '<div class="script svelte-zy2jbs hexs' + (o.fresh ? ' fresh' : '') + '">' +
+      '<svg class="hexring" viewBox="0 0 100 114"><path d="' + HEX_IN + '" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.4"/><path d="' + HEX_OUT + '" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>' +
+      '<div class="svelte-zy2jbs">' + (sc.rating / 10) + '</div></div>';            // the original prints rating / 10 as it is: 6.2, 8
   }
-  function bidsLeft(v) { return '<div class="remaining">BIDS REMAINING: ' + v.teams[ME].bids + '</div>'; }
-  function head2(v) { return header(v) + chips(v) + '<div class="note' + (ui.err ? ' err' : '') + '">' + esc(ui.err || '') + '</div>'; }
-  function readyBtn(v) { return paced() ? '' : '<div class="center" style="margin-top:18px"><button id="ready">' + (v.teams[ME].ready ? 'READY ✓' : 'READY') + '</button></div>'; }
+  const bidsLeft = v => '<div class="remaining">BIDS REMAINING: ' + v.teams[ME].bids + '</div>';
+  const readyBtn = v => (paced() ? '' : '<div class="center" style="margin-top:18px"><button id="ready">' + (v.teams[ME].ready ? 'READY ✓' : 'READY') + '</button></div>');
 
+  // Mystery: one hexagon per team, each with its rating. You bid once. The best bid gets the best movie.
   function mystery(v) {
-    const list = H.auctionScripts(v).filter(x => v.clock >= x.opensAt);        // announced so far: they arrive one at a time
-    const open = list.filter(x => !x.closed);
-    let cur = list.find(x => x.id === ui.mysel);
-    if (!cur || (cur.closed && open.length)) { cur = open[open.length - 1] || list[list.length - 1]; ui.mysel = cur && cur.id; }
-    const mine = (v.mystery.bids[ME] || {});
-    const done = cur && mine[cur.id] != null;
-    const confirm = done ? '<div class="confirmed svelte-1j8xc5h' + (isFresh('ybid:' + cur.id + ':' + mine[cur.id]) ? ' fresh' : '') + '">YOU BID $' + mine[cur.id] + 'M</div>' : '';
-    const box = !cur ? '' : cur.closed ? '<div class="hint">CLOSED</div>' :
-      confirm + '<input class="svelte-1j8xc5h" id="mybid" data-keep="mybid" type="number" min="0" placeholder="TYPE BID">';
-    return head2(v) + '<div class="auction svelte-1j8xc5h" style="margin-top:7vh"><div class="scripts svelte-1j8xc5h">' +
-      list.map(sc => hexEl(sc, { id: true, sel: sc.id === ui.mysel, closed: sc.closed, ring: paced() && !sc.closed, fresh: isFresh('hex:' + sc.id) })).join('') +
-      '</div><div class="wrapper svelte-1j8xc5h"><div class="mybox">' + box + '</div></div></div>' + bidsLeft(v) +
-      '<div class="center dim" style="margin-top:10px">' + (paced() ? 'Movies are announced one at a time. Click one, type a bid.' : 'Click a hexagon, type a bid.') + '</div>' + readyBtn(v);
+    const list = v.scripts.filter(x => x.lot === 'mystery' && v.clock >= x.opensAt);
+    const mine = v.mystery.bids[ME];
+    const box = mine != null ? '<div class="confirmed svelte-1j8xc5h' + (isFresh('ybid:' + mine) ? ' fresh' : '') + '">YOU BID $' + mine + 'M</div>'
+      : '<input class="svelte-1j8xc5h" id="mybid" data-keep="mybid" type="number" min="1" placeholder="TYPE BID">';
+    return head(v) + '<div class="auction svelte-1j8xc5h" style="margin-top:6vh"><div class="scripts svelte-1j8xc5h">' +
+      list.map(sc => hexEl(sc, { fresh: isFresh('hex:' + sc.id) })).join('') + '</div><div class="wrapper svelte-1j8xc5h"><div class="mybox">' + box + '</div></div></div>' + bidsLeft(v) + readyBtn(v);
   }
-
-  // Results: the hexagons again, and under each who won it and at what bid. That is all. The film itself stays its buyer's secret.
+  // Results: the movies from best to worst, and under each the team that got it and its bid. Nothing else.
   function mysteryResults(v) {
-    const list = v.scripts.filter(x => x.pool === 'mystery');
-    return head2(v) + '<div class="results svelte-1chgsyc" style="margin-top:9vh">' + list.map((sc, i) => {
-      const win = sc.team != null;
-      return '<div class="result svelte-1chgsyc"><div class="rwrap" style="animation-delay:' + (i * 0.4) + 's">' + hexEl(sc, { closed: !win }) +
-        (win ? '<div class="bid svelte-1nlw3im" style="background:' + teamOf(sc.team).hex + ';color:#000;border-color:' + teamOf(sc.team).hex + '">' + tglyph(sc.team) + ' $' + sc.mysteryBid + 'M</div>' : '<div class="bid svelte-1nlw3im" style="color:#888">NO BIDS</div>') + '</div></div>';
-    }).join('') + '</div><div class="center" style="margin-top:26px"><button class="go" id="next">CONTINUE</button></div>';
+    const list = v.scripts.filter(x => x.lot === 'mystery').sort((a, b) => b.rating - a.rating || (a.id < b.id ? -1 : 1));
+    return head(v) + '<div class="results svelte-1chgsyc" style="margin-top:9vh">' + list.map((sc, i) =>
+      '<div class="result svelte-1chgsyc"><div class="rwrap" style="animation-delay:' + (i * 0.45) + 's">' + hexEl(sc) +
+      '<div class="bid svelte-1nlw3im" style="background:' + teamOf(sc.team).hex + ';color:#000;border-color:' + teamOf(sc.team).hex + '">' + tglyph(sc.team) + ' $' + sc.mysteryBid + 'M</div></div></div>').join('') +
+      '</div>' + (timer ? '' : '<div class="center" style="margin-top:26px"><button class="go" id="next">CONTINUE</button></div>');
   }
 
-  // The open auction: one card per movie, built on the original's component. Its top bar is the movie's timer (white, falling,
-  // refilled by a bid) until it closes; then the winner's colour floods in. Closed cards fade.
   function equityBar(sc, v) {
     const ranked = v.phase === 'scottish' && sc.team == null ? H.rankedBids(v, sc.id) : null;
     let colors = [];
@@ -561,14 +461,11 @@ button, input, select, textarea { font-family:'Space Mono','Courier New',monospa
     }).join('') + '</div>';
   }
   function bidCells(sc, v) {
-    const ranked = H.rankedBids(v, sc.id).slice(0, 3).reverse();         // column-reverse in the original: the top bid sits on top
-    return ranked.map(b => {
-      const top = b === H.rankedBids(v, sc.id)[0];
-      return '<div class="bid svelte-1nlw3im' + (isFresh('bidc:' + sc.id + ':' + b.n) ? ' fresh' : '') + '" style="background:' + teamOf(b.team).hex + ';color:#000;border-color:' + teamOf(b.team).hex + ';' + (top ? 'font-weight:700' : '') + '">' + tglyph(b.team) + ' $' + b.amt + 'M</div>';
-    }).join('');
+    const all = H.rankedBids(v, sc.id);
+    return all.slice(0, 3).reverse().map(b => '<div class="bid svelte-1nlw3im' + (isFresh('bidc:' + sc.id + ':' + b.n) ? ' fresh' : '') + '" style="background:' + teamOf(b.team).hex + ';color:#000;border-color:' + teamOf(b.team).hex + ';' + (b === all[0] ? 'font-weight:700' : '') + '">' + tglyph(b.team) + ' $' + b.amt + 'M</div>').join('');
   }
   function scriptCard(sc, v) {
-    const ranked = H.rankedBids(v, sc.id), top = ranked[0], winning = top && top.team === ME;
+    const top = H.rankedBids(v, sc.id)[0];
     const closed = sc.closed;
     let bar;
     if (closed && sc.team != null) bar = '<div class="owner svelte-1pd0inp' + (isFresh('own:' + sc.id) ? ' fresh' : '') + '" style="background-color:' + teamOf(sc.team).hex + ';box-shadow:0 0 7px ' + teamOf(sc.team).hex + '"></div>';
@@ -580,68 +477,49 @@ button, input, select, textarea { font-family:'Space Mono','Courier New',monospa
       '<div class="left svelte-1pd0inp"><div class="bids svelte-1pd0inp">' + bidCells(sc, v) + '</div></div>' +
       '<div class="center svelte-1pd0inp"><div class="script svelte-1pd0inp' + (closed ? ' over' : '') + '"><h1 class="svelte-1pd0inp">' + esc(sc.title.toUpperCase()) + '</h1>' +
       '<div class="detail svelte-1pd0inp">' + glyph(sc.genre) + ' ' + esc(sc.genre.toUpperCase()) + ' &nbsp;' + HEX + ' ' + (sc.rating / 10) + ' &nbsp;' + BOLT + ' ' + (sc.buzz / 10) + '</div>' + equityBar(sc, v) + '</div></div>' +
-      (closed ? '' : '<input class="svelte-1pd0inp" data-keep="bid-' + sc.id + '" data-bid="' + sc.id + '" type="number" min="0" placeholder="TYPE BID">') +
-      '<div class="hint">' + (closed ? (sc.team != null ? esc(v.teams[sc.team].name) + ' bought it for ' + m$(sc.scottishBid) : 'unsold') : winning ? 'you lead at ' + m$(top.amt) : top ? 'beat ' + m$(top.amt) + ' to take the lead' : '&nbsp;') + '</div></div></div>';
+      (closed ? '' : '<input class="svelte-1pd0inp" data-keep="bid-' + sc.id + '" data-bid="' + sc.id + '" type="number" min="1" placeholder="TYPE BID">') + '</div></div>';
   }
   function scottish(v) {
-    const list = v.scripts.filter(x => x.lot === 'scottish' && v.clock >= x.opensAt);     // every movie announced so far, sold ones too: they stay, faded
-    return head2(v) + '<div class="center dim">' + (paced() ? 'Movies are announced one at a time. Each bid sends its timer back to full; when it runs out the top bid wins and second place becomes a silent partner.' : 'Open bidding. Top bid owns the script and pays it; second place becomes a silent partner at no cost.') + '</div>' +
-      '<div class="scripts svelte-1cwgam3">' + list.map(sc => scriptCard(sc, v)).join('') + '</div>' + bidsLeft(v) + readyBtn(v);
+    const list = v.scripts.filter(x => x.lot === 'scottish' && v.clock >= x.opensAt);      // every movie announced so far; sold ones stay, faded
+    return head(v) + '<div class="scripts svelte-1cwgam3">' + list.map(sc => scriptCard(sc, v)).join('') + '</div>' + bidsLeft(v) + readyBtn(v);
   }
 
-  // talent
-  function mine(v) { return v.scripts.filter(x => x.team === ME); }
+  // ── talent ─────────────────────────────────────────────────────────────────
+  const mine = v => v.scripts.filter(x => x.team === ME);
   function meter(sc, v) {
-    const raw = H.ratingOf(v, sc, true), shown = Math.max(0, Math.min(100, raw));
-    const dir = H.directorOf(v, sc);
-    const relW = H.reliability(dir);                                 // the white band = the range the random swing is drawn from
+    const raw = H.ratingOf(v, sc, true), shown = Math.max(0, Math.min(100, raw)), relW = H.reliability(H.directorOf(v, sc));
     return '<div class="meter"><div class="rel" style="left:' + Math.max(0, Math.min(100 - relW, shown - relW / 2)) + '%;width:' + relW + '%"></div>' +
       '<div class="mk" style="left:' + shown + '%"><svg viewBox="0 0 24 24" fill="#000"><path d="M12 2l8.5 5v10L12 22l-8.5-5V7z"/></svg></div><div class="bz" style="left:' + Math.max(2, Math.min(98, sc.buzz)) + '%">' + BOLT + '</div></div>';
   }
+  // A film, as the original draws it (ScriptDetail): team icon, title, genre / rating / buzz, the meter, the equity.
   function filmCard(sc, v, extra) {
-    const cast = H.castOf(v, sc), crew = H.crewOf(v, sc), dir = H.directorOf(v, sc);
     const raw = H.ratingOf(v, sc, true);
-    return '<div class="film ' + (ui.film === sc.id ? 'sel' : '') + '" data-film="' + sc.id + '"><div class="t">' + esc(sc.title.toUpperCase()) + '</div>' + equityBar(sc, v) +
-      '<div class="stats">' + glyph(sc.genre) + esc(sc.genre.toUpperCase()) + ' ' + HEX + ' ' + (raw / 10).toFixed(1) + ' ' + BOLT + ' ' + (sc.buzz / 10).toFixed(1) + '</div>' + meter(sc, v) +
-      '<div class="chipsrow"><span class="tag ' + (dir ? '' : 'empty') + '">' + (dir ? 'DIR ' + esc(dir.name) + (sc.director.equity ? ' +' + sc.director.equity / 10 + 'sh' : '') : 'NO DIRECTOR') + '</span>' +
-      '<span class="tag ' + (cast ? '' : 'empty') + '" data-assign="cast" data-sid="' + sc.id + '">' + (cast ? 'CAST ' + esc(cast.name) : 'STUDIO CAST') + '</span>' +
-      '<span class="tag ' + (crew ? '' : 'empty') + '" data-assign="crew" data-sid="' + sc.id + '">' + (crew ? 'CREW ' + esc(crew.name) : 'STUDIO CREW') + '</span></div>' + (extra || '') + '</div>';
+    return '<div class="script svelte-ezxij8 film" data-film="' + sc.id + '" style="border:1.5px solid #fff;padding:6px 8px;margin-bottom:14px"><div class="team-and-title svelte-ezxij8" style="display:flex;align-items:center;gap:8px"><div class="team svelte-ezxij8"><span class="chip" style="background:' + teamOf(sc.team).hex + ';padding:6px 8px">' + tglyph(sc.team) + '</span></div>' +
+      '<div class="title svelte-ezxij8 title-font" style="font-size:1.5em">' + esc(sc.title.toUpperCase()) + '</div></div>' + equityBar(sc, v) +
+      '<div class="stats-line">' + glyph(sc.genre) + esc(sc.genre.toUpperCase()) + ' ' + HEX + ' ' + (Math.round(raw) / 10) + ' ' + BOLT + ' ' + (Math.round(sc.buzz) / 10) + '</div>' + meter(sc, v) +
+      (sc.partner != null ? '<div class="stats-line">SILENT PARTNER <span class="chip" style="background:' + teamOf(sc.partner).hex + ';padding:2px 6px">' + tglyph(sc.partner) + '</span></div>' : '') + (extra || '') + '</div>';
   }
-  function glyphRow(list) { return '<span class="gl">' + list.map(g => glyph(g)).join('') + '</span>'; }
+  const listItem = (id, selected, pic, name, sub) => '<div class="item svelte-1vr6bv2' + (selected ? ' selected' : '') + '" data-dir="' + id + '">' + pic + '<div class="name-and-genre svelte-1vr6bv2">' + esc(name.toUpperCase()) + sub + '</div></div>';
+  const portraitImg = name => '<img class="svelte-1vr6bv2" src="' + avatar(name) + '" alt="">';
+  const opt = (val, text, sel) => '<option value="' + esc(val) + '"' + (sel ? ' selected' : '') + '>' + esc(text) + '</option>';
 
   function shopping(v) {
     const owned = mine(v);
-    const tab = ui.tab;
     const waiting = v.trades.filter(t => t.to === ME && t.status === 'pending').length;
-    const tabs = '<div class="tabs">' + ['directors', 'casts', 'crews', 'trades'].map(t => '<span class="pill' + (tab === t ? ' on' : '') + '" data-tab="' + t + '">' + t.toUpperCase() + (t === 'trades' && waiting ? ' <b class="dot">●' + waiting + '</b>' : '') + '</span>').join('') + '</div>';
-    let list = '', detail = '';
-    if (tab === 'trades') {
-      const others = v.teams.filter(t => t.id !== ME);
-      if (ui.tradeTeam == null || ui.tradeTeam === ME) ui.tradeTeam = others[0].id;
-      list = others.map(t => {
-        const n = v.trades.filter(x => x.to === ME && x.from === t.id && x.status === 'pending').length;
-        return '<div class="item ' + (ui.tradeTeam === t.id ? 'sel' : '') + '" data-tteam="' + t.id + '"><div class="av" style="background:' + teamOf(t.id).hex + ';display:flex;align-items:center;justify-content:center"><span style="width:18px;height:18px;display:block">' + tglyph(t.id) + '</span></div><div class="nm">' + esc(teamOf(t.id).name.toUpperCase()) + '<div style="font-size:.9em;opacity:.8">' + t.cast.length + ' cast' + (n ? ' · <b class="dot">●' + n + '</b>' : '') + '</div></div></div>';
-      }).join('');
-      detail = tradePanel(v, owned);
-    } else if (tab === 'directors') {
-      list = D.DIRECTORS.map(d => '<div class="item ' + (ui.dir === d.id ? 'sel' : '') + '" data-dir="' + d.id + '"><div class="av"><img src="' + avatar(d.name) + '" alt=""></div><div class="nm">' + esc(d.name.toUpperCase()) + '<div class="gl">' + d.genres.map(g => glyph(g)).join('') + '</div></div></div>').join('');
-      detail = directorDetail(v, owned);
-    } else {
-      const roster = tab === 'casts' ? D.CAST : D.CREW;
-      const owners = tab === 'casts' ? v.castTeam : v.crewTeam;
-      list = roster.map(c => '<div class="item ' + (ui.dir === c.id ? 'sel' : '') + (owners[c.id] != null ? ' gone' : '') + '" data-dir="' + c.id + '"><div class="av"><img src="' + avatar(c.name) + '" alt=""></div><div class="nm">' + esc(c.name.toUpperCase()) + '<div style="font-size:.9em;opacity:.8">' + m$(c.price) + '</div></div></div>').join('');
-      detail = talentDetail(v, owned, tab);
-    }
-    const films = owned.length ? owned.map(sc => filmCard(sc, v)).join('') : '<div style="font-size:.85em;color:#ccc">You own no scripts. You can still wait out the seasons with $0M.</div>';
-    return head2(v) + tabs +'<div class="shop"><div class="list">' + list + '</div><div class="detail">' + detail + '</div><div class="films"><div class="center" style="margin-bottom:8px;font-size:.8em;color:#ccc">YOUR FILMS</div>' + films + '</div></div>' +
+    const tabs = '<div class="tabs svelte-vrlvd6">' + [['directors', 'DIRECTORS'], ['casts', 'CASTS'], ['crews', 'CREWS']].map(t =>
+      '<button class="svelte-vrlvd6' + (ui.tab === t[0] ? ' selected' : '') + '" data-tab="' + t[0] + '">' + t[1] + (t[0] === 'casts' && waiting ? ' <b class="dot">●</b>' : '') + '</button>').join('') + '</div>';
+    const body = ui.tab === 'directors' ? directorsTab(v, owned) : ui.tab === 'crews' ? crewTab(v, owned) : castTab(v, owned);
+    const films = owned.map(sc => filmCard(sc, v, crewLine(sc, v))).join('');
+    return head(v) + '<div class="wrapper svelte-kb658v"><div class="talent svelte-kb658v">' + tabs + body + '</div><div class="scripts-wrapper svelte-kb658v"><div class="scripts svelte-kb658v">' + films + '</div></div></div>' +
       '<div class="center" style="margin-top:20px"><button id="ready">' + (v.teams[ME].ready ? 'READY ✓' : 'READY') + '</button></div>';
   }
-  // ── the chat ───────────────────────────────────────────────────────────────
-  // The original's component: their bubbles are grey with an avatar, yours are white, a reply is preceded by typing dots, and the
-  // OFFER row is a pill with the sentence you are proposing. A reply is held back a beat ("timeToConsider" in the original) so the
-  // other side seems to think; the dots are that beat.
+  function crewLine(sc, v) {
+    const dir = H.directorOf(v, sc), cast = H.castOf(v, sc), crew = H.crewOf(v, sc);
+    return '<div class="stats-line" style="flex-wrap:wrap">' + [dir ? 'DIR ' + dir.name : 'NO DIRECTOR', cast ? 'CAST ' + cast.name : 'STUDIO CAST', crew ? 'CREW ' + crew.name : 'STUDIO CREW'].map(x => '<span style="border:.75px solid #fff;border-radius:2em;padding:2px 10px;font-size:.9em">' + esc(x) + '</span>').join('') + '</div>';
+  }
+
+  // The chat: the original's component. Their bubbles are grey with an avatar, yours white; a reply is preceded by typing dots.
   const THINK_MS = 900;
-  const voiceOf = name => D.VOICES[['en', 'fr', 'jp', 'ko', 'terse'][hash(name) % 5]];
   function revealed(key, msgs) {
     const r = ui.reveal[key] || (ui.reveal[key] = { n: msgs.length, t: null });     // history shows at once; only new replies are staged
     if (r.n > msgs.length) r.n = msgs.length;
@@ -650,126 +528,158 @@ button, input, select, textarea { font-family:'Space Mono','Courier New',monospa
     if (typing && !r.t) r.t = setTimeout(() => { r.t = null; r.n++; render(); }, window.__hollywoodFast ? 60 : THINK_MS);
     return { shown: msgs.slice(0, r.n), typing };
   }
-  function chatBox(c, id, key, msgs, img) {
+  function chatBox(c, id, key, msgs, imgUrl) {
     const r = revealed(key, msgs);
     const bubble = (m, i) => {
       const f = isFresh('msg:' + key + ':' + i) ? ' fresh' : '';
       return m.from === 'you' ? '<div class="row you ' + c + '"><div class="you ' + c + f + '">' + m.html + '</div></div>'
-        : '<div class="row them ' + c + '"><img class="' + c + '" src="' + img + '" alt=""><div class="them ' + c + f + '">' + m.html + '</div></div>';
+        : '<div class="row them ' + c + '"><img class="' + c + '" src="' + imgUrl + '" alt=""><div class="them ' + c + f + '">' + m.html + '</div></div>';
     };
     return '<div class="chat ' + c + '" id="' + id + '">' + (msgs.length ? r.shown.map(bubble).join('') : '<div class="empty">NO OFFERS YET</div>') +
-      (r.typing ? '<div class="row them ' + c + '"><img class="' + c + '" src="' + img + '" alt=""><div class="them ' + c + '"><div class="typing ' + c + '"></div></div></div>' : '') + '</div>';
+      (r.typing ? '<div class="row them ' + c + '"><img class="' + c + '" src="' + imgUrl + '" alt=""><div class="them ' + c + '"><div class="typing ' + c + '"></div></div></div>' : '') + '</div>';
   }
-  const opt = (v, text, sel) => '<option value="' + esc(v) + '"' + (sel ? ' selected' : '') + '>' + esc(text) + '</option>';
 
+  // Directors: a price and shares. The OFFERS log beside the stats is every studio's offers to this director.
+  function directorsTab(v, owned) {
+    const list = D.DIRECTORS.map(d => listItem(d.id, ui.dir === d.id, portraitImg(d.name), d.name, '<div class="gl">' + d.genres.map(g => glyph(g)).join('') + '</div>')).join('');
+    return '<div class="shopwrap"><div class="list-col">' + list + '</div><div class="detail-col">' + directorDetail(v, owned) + '</div></div>';
+  }
   function directorDetail(v, owned) {
     const C = 'svelte-1gwczwk';
     const d = D.DIRECTORS.find(x => x.id === ui.dir);
-    if (!d) return '<div style="margin:auto;color:#ccc;font-size:.85em">Pick a director.</div>';
+    if (!d) return '';
     const key = ME + '|' + d.id;
     const slot = v.directors.find(x => x.id === d.id);
     const free = owned.filter(sc => !sc.director);
-    const sel = ui.offerFilm && owned.find(x => x.id === ui.offerFilm) ? ui.offerFilm : ((free[0] || owned[0]) && (free[0] || owned[0]).id);
+    const pick = free[0] || owned[0];
+    const sel = ui.offerFilm && owned.find(x => x.id === ui.offerFilm) ? ui.offerFilm : (pick && pick.id);
     const chat = sel ? (v.negotiations[key + '|' + sel] || []) : [];
     const lastCounter = chat.length && chat[chat.length - 1].type === 'counter' ? chat[chat.length - 1] : null;
-    const rel = H.reliability(d);
-    const sc = sel ? v.scripts.find(x => x.id === sel) : null;
+    const rel = H.reliability(d), sc = sel ? v.scripts.find(x => x.id === sel) : null;
     const msgs = chat.map(c => ({ from: c.from === 'you' ? 'you' : 'them', html: c.from === 'you'
       ? (c.type === 'accept' ? 'Deal: ' : 'Will you direct for ') + m$(c.amt) + (c.equity ? ' and ' + c.equity / 10 + ' share' + (c.equity === 10 ? '' : 's') : '') + (c.type === 'accept' ? '' : '?') : esc(c.text || c.type) }));
-    return '<div class="who"><div class="big"><img src="' + avatar(d.name) + '" alt=""></div><div><div class="title-font" style="font-size:1.6em">' + esc(d.name.toUpperCase()) + '</div>' +
-      '<div class="stat">PREFERRED GENRES ' + d.genres.map(g => glyph(g)).join('') + '<br>CONFIDENCE <span class="conf" title="The film\'s rating can swing this far, up or down, at random"><i style="left:' + (100 - rel) / 2 + '%;width:' + rel + '%"></i></span> &nbsp;' + (slot.slotsLeft + ' of ' + v.config.directorSlots + ' films free') + '</div></div></div>' +
+    const offers = [];
+    Object.keys(v.negotiations).forEach(k => { const p = k.split('|'); if (p[1] === d.id) v.negotiations[k].forEach(c => { if (c.from === 'you' && c.type === 'offer') offers.push({ team: +p[0], amt: c.amt, equity: c.equity }); }); });
+    const signed = v.scripts.find(x => x.director && x.director.id === d.id);
+    return '<div class="stats-wrap"><div class="stats" style="display:flex;gap:14px;align-items:center"><div class="portrait"><img src="' + avatar(d.name) + '" alt=""></div><div style="font-size:.8em;line-height:1.9">NAME: ' + esc(d.name.toUpperCase()) + '<br>PREFERRED GENRES: ' + d.genres.map(g => glyph(g)).join('') + '<br>CONFIDENCE: <span class="conf"><i style="left:' + (100 - rel) / 2 + '%;width:' + rel + '%"></i></span></div></div>' +
+      '<div class="log offers"><div style="font-size:.85em;margin-bottom:6px">OFFERS</div>' + (offers.length ? offers.slice(-6).map(o => '<div class="item svelte-y6m2mr" style="display:flex;gap:6px;font-size:.78em;margin:3px 0"><span class="team"><span class="chip" style="background:' + teamOf(o.team).hex + ';padding:1px 5px">' + tglyph(o.team) + '</span></span><span style="flex:1;overflow:hidden;white-space:nowrap;color:#777">' + '.'.repeat(40) + '</span><span class="amt">$' + o.amt + 'M' + (o.equity ? ' + ' + o.equity / 10 + 'sh' : '') + '</span></div>').join('') : '<div style="font-size:.78em;color:#888">NO OFFERS YET</div>') +
+      (signed ? '<div style="font-size:.78em;margin-top:6px">ACCEPTED</div>' : '') + '</div></div>' +
       chatBox(C, 'chat', 'dir:' + key + ':' + sel, msgs, avatar(d.name)) +
       (sel ? '<div class="chat ' + C + ' offerwrap"><div class="row you offer ' + C + '">Will you direct <select class="' + C + '" data-keep="ofilm" id="ofilm">' + owned.map(f => opt(f.id, f.title + (f.director ? ' (signed)' : ''), f.id === sel)).join('') + '</select> for $<input class="' + C + '" id="oamt" data-keep="oamt" type="number" min="1" max="999" placeholder="AMT" value="' + (ui.oamt || '') + '">M and <select class="equity ' + C + '" id="oeq" data-keep="oeq">' +
-        Array.from({ length: v.config.maxShares + 1 }, (_, i) => opt(i * 10, String(i), String(ui.oeq || 0) === String(i * 10))).join('') + '</select> shares? <button class="' + C + '" id="offer" ' + (sc && sc.director ? 'disabled' : '') + '>OFFER</button>' + (lastCounter ? ' <button id="acceptc">ACCEPT ' + m$(lastCounter.amt) + '</button>' : '') + '</div></div>' +
-        '<div class="stat">' + (sc ? 'Shares are valued at the film\'s rating: ' + (sc.rating / 10) + ' → 1 share ≈ ' + m$(sc.rating / 10) + '. ' : '') + (d.genres.indexOf(sc.genre) >= 0 ? 'Loves this genre (+25 rating).' : 'Not their genre: costs more and adds nothing.') + '</div>' :
-        '<div class="stat">Every film you own has a director. ' + (owned.length ? '' : 'You own no films.') + '</div>');
+        Array.from({ length: v.config.maxShares + 1 }, (_, i) => opt(i * 10, String(i), String(ui.oeq || 0) === String(i * 10))).join('') + '</select> shares? <button class="' + C + '" id="offer" ' + (sc && sc.director || slot.slotsLeft < 1 ? 'disabled' : '') + '>OFFER</button>' + (lastCounter ? ' <button id="acceptc">ACCEPT ' + m$(lastCounter.amt) + '</button>' : '') + '</div></div>' : '');
   }
 
-  // Crew and cast at their listed price: the same chat, with a fixed-price offer. Their reply is a line in their own voice; if the
-  // hire is refused (the cap on cast and crew per film), the engine's reason is what they say.
-  function talentDetail(v, owned, tab) {
-    const C = 'svelte-1gwczwk', role = tab === 'casts' ? 'cast' : 'crew';
-    const roster = role === 'cast' ? D.CAST : D.CREW;
-    const c = roster.find(x => x.id === ui.dir);
-    if (!c) return '<div style="margin:auto;color:#ccc;font-size:.85em">Pick ' + (role === 'cast' ? 'a cast member' : 'a crew member') + '.</div>';
-    const owners = role === 'cast' ? v.castTeam : v.crewTeam;
-    const taken = owners[c.id];
-    const mineTeam = v.teams[ME][role];
-    const onFilm = owned.find(sc => sc[role] === c.id);
-    const films = owned.filter(sc => !sc.released && (!sc[role] || sc[role] === c.id));
-    const sel = ui.hireFilm && films.find(x => x.id === ui.hireFilm) ? ui.hireFilm : (films[0] && films[0].id);
-    const msgs = (ui.hire[c.id] || []).map(m => ({ from: m.from, html: esc(m.text) }));
-    let info = '<div class="stat">' + m$(c.price) + ' to hire. ';
-    if (role === 'cast') info += 'Good in ' + c.goodGenres.map(g => glyph(g) + esc(g)).join(', ') + '; bad in ' + c.badGenres.map(g => glyph(g) + esc(g)).join(', ') + '.<br>A film in a good genre gains 25 rating, a bad genre loses 25; a studio-made cast loses 50. You may hold ' + v.config.maxCastPerScript + ' cast per film you own (' + mineTeam.length + '/' + v.config.maxCastPerScript * owned.length + ').';
-    else info += 'Crew rating +' + (c.rating / 10) + ' (' + c.rating + ' points). A studio-made crew loses 50. One crew per film you own (' + mineTeam.length + '/' + owned.length + ').';
-    info += '</div>';
-    const head = '<div class="who"><div class="big"><img src="' + avatar(c.name) + '" alt=""></div><div><div class="title-font" style="font-size:1.6em">' + esc(c.name.toUpperCase()) + '</div>' + (c.fact ? '' : '<div class="stat" style="color:#888">(made up for this rebuild)</div>') + '</div></div>' + info;
-    if (taken != null && taken !== ME) return head + '<div class="stat">Hired by ' + esc(v.teams[taken].name) + '. Ask them for ' + (role === 'cast' ? 'a trade' : 'nothing: crew cannot be traded') + (role === 'cast' ? ' in the TRADES tab.' : '.') + '</div>';
-    if (taken === ME) return head + '<div class="stat">Yours' + (onFilm ? ', on ' + esc(onFilm.title) : ', not on a film yet') + '.</div>' + chatBox(C, 'chat', 'hire:' + c.id, msgs, avatar(c.name));
-    return head + chatBox(C, 'chat', 'hire:' + c.id, msgs, avatar(c.name)) +
-      (films.length ? '<div class="chat ' + C + ' offerwrap"><div class="row you offer ' + C + '">Will you ' + (role === 'cast' ? 'act in' : 'crew') + ' <select class="' + C + '" id="hfilm" data-keep="hfilm">' + films.map(f => opt(f.id, f.title, f.id === sel)).join('') + '</select> for ' + m$(c.price) + '? <button class="' + C + '" id="hire">HIRE</button></div></div>' :
-        '<div class="stat">You have no unreleased film that needs ' + (role === 'cast' ? 'cast' : 'crew') + '.</div>');
+  // Crews: price only. Their answer is a line in their own voice and a number, never a message from you.
+  function crewTab(v, owned) {
+    const list = D.CREW.map(c => listItem(c.id, ui.dir === c.id, portraitImg(c.name), c.name, v.crewTeam[c.id] != null ? '<div style="font-size:.9em;opacity:.8">HIRED</div>' : '')).join('');
+    return '<div class="shopwrap"><div class="list-col">' + list + '</div><div class="detail-col">' + crewDetail(v, owned) + '</div></div>';
+  }
+  function crewDetail(v, owned) {
+    const C = 'svelte-1gwczwk';
+    const c = D.CREW.find(x => x.id === ui.dir);
+    if (!c) return '';
+    const taken = v.crewTeam[c.id];
+    const films = owned.filter(sc => !sc.released && (!sc.crew || sc.crew === c.id));
+    const sel = ui.hireFilm && films.find(x => x.id === ui.hireFilm) ? ui.hireFilm : (films.find(f => !f.crew) || films[0] || {}).id;
+    const key = ME + '|' + c.id + '|' + sel;
+    const chat = sel ? (v.negotiations[key] || []) : [];
+    const lastCounter = chat.length && chat[chat.length - 1].type === 'counter' ? chat[chat.length - 1] : null;
+    const msgs = chat.map(m => ({ from: m.from === 'you' ? 'you' : 'them', html: m.from === 'you' ? (m.type === 'accept' ? 'Deal: ' : 'Will you crew for ') + m$(m.amt) + (m.type === 'accept' ? '' : '?') : esc(m.text || m.type) }));
+    const done = taken === ME;
+    return '<div style="display:flex;gap:14px;align-items:center"><div class="portrait"><img src="' + avatar(c.name) + '" alt=""></div><div><div class="title-font" style="font-size:1.6em">' + esc(c.name.toUpperCase()) + '</div>' +
+      '<div style="font-size:.8em;margin-top:6px">' + HEX + ' ' + (c.rating / 10) + (taken != null && !done ? ' &nbsp; HIRED BY ' + esc(teamOf(taken).name.toUpperCase()) : done ? ' &nbsp; HIRED' : '') + '</div></div></div>' +
+      chatBox(C, 'chat', 'crew:' + key, msgs, avatar(c.name)) +
+      (sel && !done && taken == null ? '<div class="chat ' + C + ' offerwrap"><div class="row you offer ' + C + '">Will you crew <select class="' + C + '" id="hfilm" data-keep="hfilm">' + films.map(f => opt(f.id, f.title, f.id === sel)).join('') + '</select> for $<input class="' + C + '" id="hamt" data-keep="hamt" type="number" min="1" max="999" placeholder="AMT" value="' + (ui.hamt || '') + '">M? <button class="' + C + '" id="hire">OFFER</button>' + (lastCounter ? ' <button id="acceptcrew">ACCEPT ' + m$(lastCounter.amt) + '</button>' : '') + '</div></div>' : '');
   }
 
-  // Cast trading, in the original's chat (its h298a component): "Will you trade X for Y and $N M?" and the other studio answers.
-  function tradePanel(v, owned) {
+  // Casts: the original's trade screen. A list of studios; "YOUR CAST" and "THEIR CAST" with arrows; the chat "Will you trade X for Y and $N M?".
+  function castTab(v, owned) {
+    if (ui.tradeTeam == null || ui.tradeTeam === ME) ui.tradeTeam = v.teams.find(t => t.id !== ME).id;
+    const list = v.teams.filter(t => t.id !== ME).map(t => {
+      const n = v.trades.filter(x => x.to === ME && x.from === t.id && x.status === 'pending').length;
+      return '<div class="item svelte-1vr6bv2' + (ui.tradeTeam === t.id ? ' selected' : '') + '" data-tteam="' + t.id + '"><div class="team-ico" style="background:' + teamOf(t.id).hex + '">' + tglyph(t.id) + '</div><div class="name-and-genre svelte-1vr6bv2">' + esc(teamOf(t.id).name.toUpperCase()) + (n ? ' <b class="dot">●</b>' : '') + '</div></div>';
+    }).join('');
+    return '<div class="shopwrap"><div class="list-col">' + list + '</div><div class="detail-col">' + castDetail(v, owned) + '</div></div>';
+  }
+  function castDetail(v, owned) {
     const C = 'svelte-h298a';
     const o = v.teams[ui.tradeTeam], me = v.teams[ME];
     const cname = id => esc(D.CAST.find(x => x.id === id).name.toUpperCase());
     const side = ids => (ids.length ? ids.map(cname).join(' + ') : 'NOBODY');
-    const cashText = t => (t.cash > 0 ? ' and ' + (t.from === ME ? 'I pay' : 'I add') + ' $' + t.cash + 'M' : t.cash < 0 ? ' and you pay $' + (-t.cash) + 'M' : '');
+    const cashText = t => (t.cash > 0 ? ' and $' + t.cash + 'M' : t.cash < 0 ? ' and you pay $' + (-t.cash) + 'M' : '');
     const msgs = [];
     v.trades.filter(t => (t.from === ME && t.to === o.id) || (t.from === o.id && t.to === ME)).forEach(t => {
       const mineOffer = t.from === ME;
-      const label = { pending: '', accepted: '✓ DEAL', rejected: '✗ REFUSED', countered: '↺ COUNTERED', withdrawn: 'withdrawn', void: 'no longer possible' }[t.status];
-      const act = t.status === 'pending' ? (mineOffer ? ' <button data-twd="' + t.id + '">WITHDRAW</button>' : ' <button class="go2" data-tacc="' + t.id + '">ACCEPT</button> <button data-trej="' + t.id + '">REFUSE</button>') : (label ? ' <span class="status">' + label + '</span>' : '');
-      msgs.push({ from: mineOffer ? 'you' : 'them', html: 'Will you trade ' + side(t.give) + ' for ' + side(t.want) + cashText(t) + '?' + (t.text ? '<div class="say">“' + esc(t.text) + '”</div>' : '') + act });
-      if (t.reply) msgs.push({ from: mineOffer ? 'them' : 'you', html: esc(t.reply) });
+      const act = t.status === 'pending' ? (mineOffer ? ' <button data-twd="' + t.id + '">WITHDRAW</button>' : ' <button data-tacc="' + t.id + '">ACCEPT</button> <button data-trej="' + t.id + '">REFUSE</button>') : '';
+      msgs.push({ from: mineOffer ? 'you' : 'them', html: 'Will you trade ' + side(t.give) + ' for ' + side(t.want) + cashText(t) + '?' + act });
+      if (t.reply || t.status === 'accepted') msgs.push({ from: mineOffer ? 'them' : 'you', html: esc(t.reply || 'We accept your offer.') });
     });
     const pickGive = me.cast.indexOf(ui.give) >= 0 ? ui.give : '', pickWant = o.cast.indexOf(ui.want) >= 0 ? ui.want : '';
     const dir = ui.cashDir === 'ask' ? 'ask' : 'pay';
-    const can = pickGive || pickWant;
-    return '<div class="who"><div class="big" style="background:' + teamOf(o.id).hex + ';display:flex;align-items:center;justify-content:center"><span style="width:44px;height:44px;display:block">' + tglyph(o.id) + '</span></div><div><div class="title-font" style="font-size:1.6em">' + esc(o.name.toUpperCase()) + '</div>' +
-      '<div class="stat">' + o.cast.length + ' cast · ' + H.ownedBy(v, o.id).length + ' films<br>Swap cast, with or without cash. They answer in the chat.</div></div></div>' +
+    const castItem = (id, mineSide) => {
+      const c = D.CAST.find(x => x.id === id), onFilm = v.scripts.find(f => f.cast === id), on = (mineSide ? pickGive : pickWant) === id;
+      return '<div class="cast-item svelte-lejji6' + (on ? ' on' : '') + '">' + (mineSide ? '' : '<span class="arrow" data-tpick="want:' + id + '" style="left:-26px">←</span>') + esc(c.name.toUpperCase()) +
+        '<div class="gl">' + c.goodGenres.map(g => glyph(g)).join('') + '<span style="opacity:.55">−</span>' + c.badGenres.map(g => glyph(g)).join('') + '</div>' +
+        (onFilm && mineSide ? '<div style="font-size:.8em;opacity:.7">' + esc(onFilm.title) + '</div>' : '') + (mineSide ? '<span class="arrow" data-tpick="give:' + id + '" style="right:-26px">→</span>' : '') + '</div>';
+    };
+    return '<div class="title-font" style="font-size:1.4em;margin-bottom:8px">' + esc(teamOf(o.id).name.toUpperCase()) + '</div>' +
+      '<div class="cast-container svelte-lejji6" style="display:flex;gap:100px;justify-content:center"><div class="cast-list svelte-lejji6"><div class="center" style="font-size:.8em;margin-bottom:6px">YOUR CAST</div>' + me.cast.map(id => castItem(id, true)).join('') + '</div>' +
+      '<div class="cast-list svelte-lejji6"><div class="center" style="font-size:.8em;margin-bottom:6px">THEIR CAST</div>' + o.cast.map(id => castItem(id, false)).join('') + '</div></div>' +
       chatBox(C, 'tchat', 'trade:' + o.id, msgs, D.TEAM_ICONS[o.colorId] || avatar(o.name)) +
       '<div class="chat ' + C + ' offerwrap"><div class="row you offer ' + C + '">Will you trade <select class="' + C + '" id="tgive" data-keep="tgive">' + opt('', 'NOBODY', !pickGive) + me.cast.map(id => opt(id, D.CAST.find(x => x.id === id).name.toUpperCase(), id === pickGive)).join('') + '</select> for ' +
       '<select class="' + C + '" id="twant" data-keep="twant">' + opt('', 'NOBODY', !pickWant) + o.cast.map(id => opt(id, D.CAST.find(x => x.id === id).name.toUpperCase(), id === pickWant)).join('') + '</select> and ' +
       '<select class="' + C + '" id="tdir" data-keep="tdir">' + opt('pay', 'I pay', dir === 'pay') + opt('ask', 'you pay', dir === 'ask') + '</select> $<input class="' + C + '" id="tcash" data-keep="tcash" type="number" min="0" max="999" placeholder="0" value="' + (ui.tcash || '') + '">M? ' +
-      '<input class="' + C + '" id="ttext" data-keep="ttext" type="text" maxlength="100" placeholder="say something" style="width:130px" value="' + esc(ui.ttext || '') + '"> <button class="' + C + '" id="toffer" ' + (can ? '' : 'disabled') + '>OFFER</button></div></div>' +
-      '<div class="stat">Each side may hold ' + v.config.maxCastPerScript + ' cast per film it owns. Cast on a released film cannot move.</div>';
+      '<button class="' + C + '" id="toffer" ' + (pickGive || pickWant ? '' : 'disabled') + '>OFFER</button> <span class="cash-info svelte-lejji6">' + cashInfo() + '</span></div></div>';
+  }
+  // The cash beside the offer: what you would receive (green) or pay (red), as it is typed.
+  function cashInfo() {
+    const n = parseInt(ui.tcash, 10); if (!n) return '';
+    const pay = ui.cashDir !== 'ask';
+    return '<span style="color:' + (pay ? '#ff6b6b' : '#3dca3d') + '">' + (pay ? '-$' : '+$') + n + '</span>';
   }
 
+  // ── assembly: the backlog and what is releasing, then one assembler per film ──────────────────────────
+  function dropdown(id, label, items, color, locked) {
+    const open = ui.open === id;
+    return '<div class="dd' + (locked ? ' locked' : '') + '" data-dd="' + id + '"' + (locked ? ' data-locked="1"' : '') + ' style="background:' + color + '"><div class="sel">' + esc(label) + '</div>' +
+      (open && !locked ? '<div class="options">' + items.map(i => '<div class="option" data-ddpick="' + id + '|' + esc(i.id) + '">' + esc(i.label) + '</div>').join('') + '</div>' : '') + '</div>';
+  }
+  function assembler(sc, v) {
+    const hex = teamOf(ME).hex, cast = H.castOf(v, sc), crew = H.crewOf(v, sc), dir = H.directorOf(v, sc);
+    const lvl = ui.mk[sc.id] == null ? 0 : ui.mk[sc.id];
+    const castItems = [{ id: '', label: 'STUDIO (-50)' }].concat(v.teams[ME].cast.map(id => { const c = D.CAST.find(x => x.id === id); return { id, label: c.name.toUpperCase() + ' (' + (c.goodGenres.indexOf(sc.genre) >= 0 ? '+25' : c.badGenres.indexOf(sc.genre) >= 0 ? '-25' : '0') + ')' }; }));
+    const crewItems = [{ id: '', label: 'STUDIO (-50)' }].concat(v.teams[ME].crew.map(id => { const c = D.CREW.find(x => x.id === id); return { id, label: c.name.toUpperCase() + ' (+' + c.rating + ')' }; }));
+    return '<div class="asm-script"><div style="flex:1 1 360px"><div>' +
+      dropdown('d|' + sc.id, dir ? dir.name.toUpperCase() : 'DIRECTOR', [], hex, true) + dropdown('c|' + sc.id, cast ? cast.name.toUpperCase() : 'CAST', castItems, hex) + dropdown('w|' + sc.id, crew ? crew.name.toUpperCase() : 'CREW', crewItems, hex) + '</div>' +
+      filmCard(sc, v) + '</div>' +
+      '<div class="marketing"><div class="center" style="font-size:.85em;margin-bottom:6px">MARKETING</div>' + v.config.marketing.map((c, i) =>
+        '<div class="mk-row">' + BOLT + ' ' + i + ' <input type="radio" name="mk-' + sc.id + '" id="mk-' + sc.id + '-' + i + '"' + (lvl === i ? ' checked' : '') + ' data-mk="' + sc.id + '|' + i + '"><label for="mk-' + sc.id + '-' + i + '">' + m$(c) + '</label></div>').join('') + '</div>' +
+      '<div><button class="relbtn" data-release="' + sc.id + '">RELEASE</button></div></div>';
+  }
   function assembly(v) {
     const season = H.seasonOf(v.phase);
-    const waiting = mine(v).filter(x => !x.released), releasing = mine(v).filter(x => x.released && x.season === season);
-    const sel = waiting.find(x => x.id === ui.film) || waiting[0];
-    if (sel) ui.film = sel.id;
-    const cast = sel && H.castOf(v, sel), crew = sel && H.crewOf(v, sel);
-    const lvl = ui.mk == null ? 1 : ui.mk;
-    const bk = waiting.map(sc => '<div class="bkrow ' + (sel && sel.id === sc.id ? 'sel' : '') + '" data-film="' + sc.id + '"><span class="tg" style="background:' + teamOf(ME).hex + '">' + tglyph(ME) + '</span>' + glyph(sc.genre) + esc(sc.title) + '</div>').join('') || '<div style="font-size:.8em;color:#ccc">There aren\'t any scripts in the backlog.</div>';
-    const rl = releasing.map(sc => '<div class="bkrow" style="justify-content:flex-end">' + esc(sc.title) + glyph(sc.genre) + '<span class="tg" style="background:' + teamOf(ME).hex + '">' + tglyph(ME) + '</span></div>').join('') || '<div style="font-size:.8em;color:#ccc">NO UPCOMING RELEASES.</div>';
-    const picker = ui.pick && sel ? '<div class="picker"><div data-set="">' + (ui.pick === 'cast' ? 'Studio cast (-50)' : 'Studio crew (-50)') + '</div>' + v.teams[ME][ui.pick].map(id => { const c = (ui.pick === 'cast' ? D.CAST : D.CREW).find(x => x.id === id); return '<div data-set="' + id + '">' + esc(c.name) + (ui.pick === 'cast' ? ' (' + (c.goodGenres.indexOf(sel.genre) >= 0 ? '+25' : c.badGenres.indexOf(sel.genre) >= 0 ? '-25' : '0') + ')' : ' (+' + c.rating + ')') + '</div>'; }).join('') + '</div>' : '';
-    const edit = sel ? '<div class="film" style="margin:0"><div class="t" style="font-size:2em">' + esc(sel.title.toUpperCase()) + '</div>' + equityBar(sel, v) +
-      '<div class="stats">' + glyph(sel.genre) + esc(sel.genre.toUpperCase()) + ' ' + HEX + ' ' + (H.ratingOf(v, sel, true) / 10).toFixed(1) + ' ' + BOLT + ' ' + (sel.buzz / 10).toFixed(1) + '</div>' + meter(sel, v) +
-      '<div class="relbox"><div class="l"><div style="display:flex;gap:8px;flex-wrap:wrap"><button disabled>' + esc(H.directorOf(v, sel) ? H.directorOf(v, sel).name.toUpperCase() : 'NO DIRECTOR') + '</button><button data-assign="cast" data-sid="' + sel.id + '">' + esc(cast ? cast.name.toUpperCase() : 'CAST') + '</button><button data-assign="crew" data-sid="' + sel.id + '">' + esc(crew ? crew.name.toUpperCase() : 'CREW') + '</button></div>' + picker + '</div>' +
-      '<div class="mkt"><div class="center" style="font-size:.85em">MARKETING</div>' + v.config.marketing.map((c, i) => '<div class="mk-opt">' + BOLT + ' ' + i + ' <span class="pill ' + (lvl === i ? 'on' : '') + '" data-mk="' + i + '">' + m$(c) + '</span></div>').join('') + '</div>' +
-      '<div class="rb"><button class="go" id="release">RELEASE</button></div></div></div>' : '<div class="center" style="margin-top:40px;color:#ccc;font-size:.9em">YOU HAVE NO UNRELEASED SCRIPTS.</div>';
-    return head2(v) + '<div class="asm"><div class="bk"><h4>BACKLOG</h4>' + bk + '</div><div class="mid">' + edit + '</div><div class="rl"><h4>RELEASING</h4>' + rl + '</div></div>' +
-      '<div class="center" style="margin-top:20px"><button id="ready">' + (v.teams[ME].ready ? 'READY ✓' : 'DONE') + '</button></div>';
+    const all = v.scripts.filter(x => x.team === ME || x.partner === ME);
+    const waiting = all.filter(x => !x.released), releasing = all.filter(x => x.released && x.season === season);
+    const row = sc => '<div class="team-wrapper svelte-19birp7" style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><div class="teams svelte-19birp7" style="display:flex;gap:3px"><span class="chip" style="background:' + teamOf(sc.team).hex + ';padding:2px 6px">' + tglyph(sc.team) + '</span>' + (sc.partner != null ? '<span class="chip" style="background:' + teamOf(sc.partner).hex + ';padding:2px 6px">' + tglyph(sc.partner) + '</span>' : '') + '</div>' + glyph(sc.genre) + '<span class="title svelte-19birp7" style="margin:0;font-size:.82em">' + esc(sc.title) + '</span></div>';
+    const mineWaiting = waiting.filter(x => x.team === ME);
+    return head(v) + '<div style="display:flex;gap:30px;margin:6px 0 16px"><div style="width:50%"><div class="title-font" style="font-size:1.2em;margin-bottom:10px">BACKLOG</div>' + (waiting.length ? waiting.map(row).join('') : "<div style=\"font-size:.8em\">There aren't any scripts in the backlog.</div>") + '</div>' +
+      '<div style="width:50%;text-align:right"><div class="title-font" style="font-size:1.2em;margin-bottom:10px">RELEASING</div>' + (releasing.length ? releasing.map(row).join('') : '<div style="font-size:.8em">NO UPCOMING RELEASES.</div>') + '</div></div>' +
+      (mineWaiting.length ? mineWaiting.map(sc => assembler(sc, v)).join('') : '<div class="center" style="font-size:.9em">YOU HAVE NO UNRELEASED SCRIPTS.</div>') +
+      '<div class="center" style="margin-top:14px"><button id="ready">' + (v.teams[ME].ready ? 'READY ✓' : 'DONE') + '</button></div>';
   }
 
+  // The preview: the season's films by genre (original .wrapper.svelte-6283kj, items from .wrapper.svelte-1razmuv)
   function preview(v) {
     const season = H.seasonOf(v.phase);
     const films = v.scripts.filter(x => x.released && x.season === season);
-    return head2(v) + '<h3 class="center" style="font-size:1.6em">' + esc(D.PHASE_LABEL[v.phase].toUpperCase()) + '</h3>' +
-      (films.length ? '<div class="cols">' + D.GENRES.map(g => {
-        const list = films.filter(f => f.genre === g);
-        return '<div class="col"><div class="gl">' + glyph(g) + esc(g.toUpperCase()) + '</div>' + list.map(f => '<div class="pv"><span class="tm" style="background:' + teamOf(f.team).hex + '">' + tglyph(f.team) + '</span><span class="tt">' + esc(f.title.toUpperCase()) + '</span></div>').join('') + '</div>';
-      }).join('') + '</div>' : '<div class="center" style="margin-top:50px;color:#ccc">NO FILMS THIS SEASON</div>') +
-      '<div class="center" style="margin-top:28px"><button class="go" id="next">' + (timer ? 'CONTINUE' : 'OPEN THE SEASON') + '</button></div>';
+    return head(v) + (films.length ? '<div class="wrapper svelte-6283kj" style="margin-top:24px">' + D.GENRES.map(g => {
+      const list = films.filter(f => f.genre === g);
+      return '<div class="genre svelte-6283kj"><div class="genre-label svelte-6283kj center">' + glyph(g) + '<div>' + esc(g.toUpperCase()) + '</div></div>' + list.map(f => '<div class="wrapper svelte-1razmuv" style="margin-bottom:8px"><div class="team-and-title svelte-1razmuv"><div class="team svelte-1razmuv" style="background:' + teamOf(f.team).hex + ';display:flex;align-items:center;justify-content:center;padding:0 7px;width:30px"><span style="width:16px;height:16px;display:block">' + tglyph(f.team) + '</span></div><div class="title svelte-1razmuv title-font">' + esc(f.title.toUpperCase()) + '</div></div></div>').join('') + '</div>';
+    }).join('') + '</div>' : '<div class="center" style="margin-top:50px">NO UPCOMING RELEASES.</div>') +
+      (timer ? '' : '<div class="center" style="margin-top:28px"><button class="go" id="next">OPEN THE SEASON</button></div>');
   }
 
-  // the season: the ring of films, cumulative takings, a dotted flow of money
+  // The season: the ring of films, cumulative takings, a dotted flow of money (the week panel is the original's .wrapper.svelte-m89ksu)
   function seasonRing(v) {
     const season = hold ? hold.season : v.season;
     const films = v.scripts.filter(x => x.released && x.season === season);
@@ -780,12 +690,10 @@ button, input, select, textarea { font-family:'Space Mono','Courier New',monospa
     const wlabel = 'WEEK ' + (WORD[Math.max(0, Math.min(done, weeks) - 1)] || done) + ' OF ' + (weeks <= 10 ? (WORD[weeks - 1] || weeks) : weeks);
     const owner = lead && v.teams[lead.team];
     ui.ring = { films: films.map(f => ({ id: f.id })), season };
-    return head2(v) + '<div class="ringwrap" id="ringwrap"><div class="side"><div class="week">' + wlabel + '</div><div class="wbar"><i style="width:' + (100 - 100 * Math.min(1, done / weeks)) + '%"></i><svg viewBox="0 0 24 24"><path d="M13 2L4 14h6l-1 8 9-12h-6z"/></svg></div>' +
+    return head(v) + '<div class="ringwrap" id="ringwrap"><div class="side"><div class="wrapper svelte-m89ksu"><div class="week svelte-m89ksu">' + wlabel + '</div><div class="type svelte-m89ksu"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h6l-1 8 9-12h-6z"/></svg></div></div>' +
       (lead && lead.revenue ? '<div class="headline">' + esc(lead.title) + (lead.revenue > v.config.pools[season] * 0.5 ? ' BREAKS BOX OFFICE RECORDS' : ' LEADS THE WEEKEND') + '</div><div class="blurb">' + esc(owner.name) + ' spends ' + m$(H.budgetOf(v, lead)) + ' on ' + esc(lead.title) + ', in theaters this ' + capital(season) + ' season.</div>' : '') + '</div>' +
-      '<canvas id="ringcv"></canvas>' + films.map((f, i) => '<div class="node' + (f.out ? ' dead' : '') + '" id="n-' + f.id + '"><div class="nt">' + esc(f.title.toUpperCase()) + '</div><div>' + glyph(f.genre) + '+' + Math.round(f.revenue) + 'M</div></div>').join('') + '</div>' +
-      (hold ? '' : '');
+      '<canvas id="ringcv"></canvas>' + films.map(f => '<div class="node' + (f.out ? ' dead' : '') + '" id="n-' + f.id + '"><div class="nt">' + esc(f.title.toUpperCase()) + '</div><div>' + glyph(f.genre) + '+' + Math.round(f.revenue) + 'M</div></div>').join('') + '</div>';
   }
-  const capital = w => w.charAt(0).toUpperCase() + w.slice(1);
   let anim = null;
   function drawRing() {
     const wrap = $('#ringwrap'), cv = $('#ringcv'); if (!wrap || !cv || !ui.ring) return;
@@ -799,16 +707,15 @@ button, input, select, textarea { font-family:'Space Mono','Courier New',monospa
     const dots = [];
     events.filter(e => e.type === 'earned').forEach(e => {
       const i = films.findIndex(f => f.id === e.scriptId); if (i < 0) return;
-      const count = Math.max(1, Math.round(e.earned / 2));
-      for (let k = 0; k < count; k++) dots.push({ i, x: cx + (Math.random() - 0.5) * 40, y: cy + (Math.random() - 0.5) * 40, t: -Math.random() * 0.5, c: teamOf(films[i].team).hex });
+      for (let k = 0; k < Math.max(1, Math.round(e.earned / 2)); k++) dots.push({ i, x: cx + (Math.random() - 0.5) * 40, y: cy + (Math.random() - 0.5) * 40, t: -Math.random() * 0.5, c: teamOf(films[i].team).hex });
     });
     const born = performance.now();
     cancelAnimationFrame(anim);
-    (function frame(now) {
+    (function loop(now) {
       const el = (now - born) / 1000;
       ctx.clearRect(0, 0, W, Ht);
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
-      films.forEach((f, i) => {                                   // the hexagon: raw rating
+      films.forEach((f, i) => {
         const p = pos[i], r = 22; ctx.beginPath();
         for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3; const x = p.hx + Math.cos(a) * r, y = p.hy + Math.sin(a) * r; k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.closePath();
         ctx.fillStyle = f.out ? '#777' : teamOf(f.team).hex; ctx.fill();
@@ -819,83 +726,83 @@ button, input, select, textarea { font-family:'Space Mono','Courier New',monospa
         const e = t * t * (3 - 2 * t); const x = d.x + (p.hx - d.x) * e, y = d.y + (p.hy - d.y) * e;
         if (t > 0) { ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fillStyle = d.c; ctx.fill(); }
       });
-      if (el < 3.4 && hold) anim = requestAnimationFrame(frame);
+      if (el < 3.4 && hold) anim = requestAnimationFrame(loop);
     })(born);
   }
   window.addEventListener('resize', () => { if ($('#ringwrap')) drawRing(); });
 
+  // ── game over (the original: SIMULATION COMPLETE, PROFIT/LOSS, the production log of the studio you click, the awards turning) ───
   function gameOver(v) {
-    const res = v.results; const mine$ = H.standings(v);
-    const my = v.log.filter(e => e.team === ME);
-    const aw = id => v.scripts.find(x => x.id === id);
-    const awards = [['BEST RATED', res.bestRated, sc => (sc.finalRating / 10).toFixed(1)], ['MOST REVENUE', res.mostRevenue, sc => m$(sc.revenue)], ['LOWEST BUDGET', res.lowestBudget, sc => m$(H.budgetOf(v, sc))]].filter(a => a[1]);
-    const a = awards[(ui.award = ((ui.award || 0) % Math.max(1, awards.length)))] || null;
-    const win = res.standings[0];
-    return '<div class="over"><h1 class="title-font">SIMULATION COMPLETE</h1><div style="font-size:.85em">PROFIT/LOSS</div>' + chips(v) +
-      '<div style="font-size:.9em;margin-bottom:6px">' + (win.team === ME ? 'YOU WIN' : '<b style="color:' + teamOf(win.team).hex + '">' + esc(win.name.toUpperCase()) + '</b> WINS') + '</div>' +
-      '<div class="cols2"><div class="logbox"><div style="font-size:.85em;margin-bottom:6px">STUDIO <b style="color:' + teamOf(ME).hex + '">' + esc(teamOf(ME).name.toUpperCase()) + '</b><br>PRODUCTION LOG</div><div class="log">' +
-      (my.map(e => '<div class="row"><span>' + esc(e.text) + '</span><span class="' + (e.amt > 0 ? 'pos' : 'neg') + '">' + m$(e.amt || 0) + '</span></div>').join('') || '<div class="row"><span>You did nothing.</span><span>$0M</span></div>') + '</div></div>' +
-      (a ? '<div class="award"><h2 class="title-font">' + a[0] + '</h2>' + (function () { const sc = aw(a[1]); return '<div class="poster" style="background-image:url(\'' + posterUrl(sc) + '\')"><div class="badges"><span style="background:' + teamOf(sc.team).hex + '">' + tglyph(sc.team) + '</span>' + (sc.partner != null ? '<span style="background:' + teamOf(sc.partner).hex + '">' + tglyph(sc.partner) + '</span>' : '') + '</div></div><div style="font-size:1.5em;margin-top:8px">' + a[2](sc) + '</div><div class="title-font" style="margin-top:6px">' + esc(sc.title) + '</div><div class="sy">' + esc(sc.summary) + '</div><div style="margin-top:10px"><button id="award">NEXT AWARD</button></div>'; })() + '</div>' : '') +
-      '</div><div class="center" style="margin-top:26px"><button class="go" id="restart">PLAY AGAIN</button></div></div>';
+    const res = v.results;
+    const awards = [['BEST RATED', res.bestRated, sc => (Math.round(sc.finalRating) / 10).toFixed(1)], ['MOST REVENUE', res.mostRevenue, sc => m$(sc.revenue)], ['LOWEST BUDGET', res.lowestBudget, sc => m$(H.budgetOf(v, sc))]].filter(a => a[1]);
+    const a = awards[ui.award % Math.max(1, awards.length)];
+    const sc = a && v.scripts.find(x => x.id === a[1]);
+    const t = ui.logTeam, rows = v.log.filter(e => e.team === t);
+    const total = Math.round(rows.reduce((x, e) => x + (e.amt || 0), 0) * 10) / 10;
+    return '<div class="over"><h1 class="svelte-1rkl4xo">SIMULATION COMPLETE</h1><div class="center" style="font-size:.85em">PROFIT/LOSS</div>' + totalScore(v, t) +
+      '<div class="wrapper svelte-1rkl4xo"><div class="logcol"><div style="font-size:.85em;margin-bottom:4px">STUDIO <span style="color:' + teamOf(t).hex + '">' + esc(teamOf(t).name.toUpperCase()) + '</span></div><div style="font-size:.85em;margin-bottom:6px">PRODUCTION LOG</div>' +
+      '<div class="svelte-d6ay4a" style="max-height:420px;overflow-y:auto">' + rows.map(e => '<div class="row svelte-d6ay4a"><div class="log svelte-d6ay4a">' + esc(e.text) + '</div><div class="amt svelte-d6ay4a ' + (e.amt > 0 ? 'revenue' : e.amt < 0 ? 'loss' : '') + '">' + m$(e.amt || 0) + '</div></div>').join('') + '</div>' +
+      '<div class="row svelte-d6ay4a"><div class="log total svelte-d6ay4a">TOTAL PROFIT</div><div class="total amt ' + (total > 0 ? 'revenue' : 'loss') + ' svelte-d6ay4a">' + m$(total) + '</div></div></div>' +
+      '<div class="awardcol">' + (sc ? '<div class="wrapper svelte-1lpvle9" style="display:block"><div class="award svelte-1lpvle9">' + a[0] + '</div><div class="poster" style="background-image:url(\'' + posterUrl(sc) + '\')"><div class="badges"><span style="background:' + teamOf(sc.team).hex + '">' + tglyph(sc.team) + '</span>' + (sc.partner != null ? '<span style="background:' + teamOf(sc.partner).hex + '">' + tglyph(sc.partner) + '</span>' : '') + '</div></div><div class="result svelte-1lpvle9">' + a[2](sc) + '</div><div style="font-size:.78em;text-align:left">' + esc(sc.summary) + '</div></div>' : '') + '</div></div>' +
+      '<div class="center" style="margin-top:20px"><button class="go" id="restart">PLAY AGAIN</button></div></div>';
   }
 
   // ── events ─────────────────────────────────────────────────────────────────
   function bind(v) {
     const on = (sel, fn) => document.querySelectorAll(sel).forEach(el => { el.onclick = e => fn(el, e); });
-    on('[data-teams]', el => { cfgUI.teams = +el.dataset.teams; newGame(); });                  // the game is built from these, so rebuild it
+    on('[data-teams]', el => { cfgUI.teams = +el.dataset.teams; newGame(); });
     on('#timers', () => { cfgUI.timers = !cfgUI.timers; newGame(); });
     on('#start', () => { go(); });
     on('#next', () => { go(); });
     on('#ready', () => { act({ type: 'ready', value: !v.teams[ME].ready }, true); S = B.run(S); render(); if (H.allReady(S) && (v.phase === 'mystery' || v.phase === 'scottish' || v.phase === 'shopping' || H.isAssembly(v.phase) || H.isPreview(v.phase))) go(); });
     on('#restart', () => newGame());
-    on('#award', () => { ui.award = (ui.award || 0) + 1; render(); });
+    on('[data-score]', el => { if (v.phase === 'gameOver') { ui.logTeam = +el.dataset.score; render(); } });
     on('[data-tab]', el => { ui.tab = el.dataset.tab; ui.dir = null; render(); });
+    on('[data-dir]', el => { ui.dir = el.dataset.dir; render(); });
+    on('[data-film]', el => { if (v.phase === 'shopping') { ui.offerFilm = el.dataset.film; ui.hireFilm = el.dataset.film; render(); } });
+    // the mystery bid: type a price, press Enter. Once.
+    const mb = $('#mybid');
+    if (mb) mb.onkeydown = e => { if (e.key !== 'Enter' || mb.value === '') return; const amt = parseInt(mb.value, 10); mb.value = ''; act({ type: 'mysteryBid', amt }); };
+    document.querySelectorAll('[data-bid]').forEach(el => { el.onkeydown = e => { if (e.key === 'Enter') { const amt = parseInt(el.value, 10); el.value = ''; act({ type: 'bid', scriptId: el.dataset.bid, amt }); } }; });
+    // directors: a price and shares
+    const ofilm = $('#ofilm'); if (ofilm) ofilm.onchange = () => { ui.offerFilm = ofilm.value; render(); };
+    const oeq = $('#oeq'); if (oeq) oeq.onchange = () => { ui.oeq = +oeq.value; };
+    const oamt = $('#oamt'); if (oamt) oamt.oninput = () => { ui.oamt = oamt.value; };
+    on('#offer', () => {
+      const amt = parseInt($('#oamt').value, 10), eq = parseInt($('#oeq').value, 10) || 0;
+      ui.oamt = $('#oamt').value; ui.oeq = eq; ui.offerFilm = $('#ofilm').value;
+      act({ type: 'offerDirector', dirId: ui.dir, scriptId: ui.offerFilm, amt, equity: eq });
+    });
+    on('#acceptc', () => { act({ type: 'acceptCounter', dirId: ui.dir, scriptId: ui.offerFilm }); });
+    // crew: a price and nothing else
+    const hf = $('#hfilm'); if (hf) hf.onchange = () => { ui.hireFilm = hf.value; render(); };
+    const ha = $('#hamt'); if (ha) ha.oninput = () => { ui.hamt = ha.value; };
+    on('#hire', () => { ui.hireFilm = $('#hfilm').value; ui.hamt = $('#hamt').value; act({ type: 'offerCrew', crewId: ui.dir, scriptId: ui.hireFilm, amt: parseInt($('#hamt').value, 10) }); });
+    on('#acceptcrew', () => { act({ type: 'acceptCrewCounter', crewId: ui.dir, scriptId: ui.hireFilm }); });
+    // casts: the trade, and a price. Nothing else.
     on('[data-tteam]', el => { ui.tradeTeam = +el.dataset.tteam; ui.give = ''; ui.want = ''; render(); });
-    on('[data-hex]', el => { ui.mysel = el.dataset.hex; render(); const i = $('#mybid'); if (i) i.focus(); });
-    const mb = $('#mybid');                                            // the original: type a bid, press Enter, "YOU BID $25M" floats up
-    if (mb) mb.onkeydown = e => {
-      if (e.key !== 'Enter' || mb.value === '') return;
-      const amt = parseInt(mb.value, 10); mb.value = '';
-      act({ type: 'mysteryBid', scriptId: ui.mysel, amt });
-    };
+    on('[data-tpick]', (el, e) => { e.stopPropagation(); const p = el.dataset.tpick.split(':'); ui[p[0]] = ui[p[0]] === p[1] ? '' : p[1]; render(); });
     const tg = $('#tgive'); if (tg) tg.onchange = () => { ui.give = tg.value; render(); };
     const tw = $('#twant'); if (tw) tw.onchange = () => { ui.want = tw.value; render(); };
+    const tc = $('#tcash'); if (tc) tc.oninput = () => { ui.tcash = tc.value; const ci = $('.cash-info'); if (ci) { ci.innerHTML = cashInfo(); } };
+    const td = $('#tdir'); if (td) td.onchange = () => { ui.cashDir = td.value; render(); };
     on('#toffer', () => {
       const amt = parseInt($('#tcash').value, 10) || 0, sign = $('#tdir').value === 'ask' ? -1 : 1, g = $('#tgive').value, w = $('#twant').value;
-      if (act({ type: 'tradeOffer', to: ui.tradeTeam, give: g ? [g] : [], want: w ? [w] : [], cash: sign * amt, text: $('#ttext').value })) { ui.give = ''; ui.want = ''; ui.ttext = ''; ui.tcash = ''; render(); }
-    });
-    const tc = $('#tcash'); if (tc) tc.oninput = () => { ui.tcash = tc.value; };
-    const tt = $('#ttext'); if (tt) tt.oninput = () => { ui.ttext = tt.value; };
-    const td = $('#tdir'); if (td) td.onchange = () => { ui.cashDir = td.value; };
-    const hf = $('#hfilm'); if (hf) hf.onchange = () => { ui.hireFilm = hf.value; render(); };
-    on('#hire', () => {                                                // crew and cast: ask in the chat; they answer in their own voice
-      const role = ui.tab === 'casts' ? 'cast' : 'crew', item = (role === 'cast' ? D.CAST : D.CREW).find(x => x.id === ui.dir), film = $('#hfilm').value;
-      const sc = S.scripts.find(x => x.id === film), msgs = ui.hire[item.id] = ui.hire[item.id] || [];
-      ui.hireFilm = film;
-      msgs.push({ from: 'you', text: 'Will you ' + (role === 'cast' ? 'act in ' : 'crew ') + sc.title + ' for ' + m$(item.price) + '?' });
-      if (act({ type: role === 'cast' ? 'hireCast' : 'hireCrew', id: item.id }, true) && act({ type: 'assign', scriptId: film, role, id: item.id }, true)) msgs.push({ from: 'them', text: voiceOf(item.name).accept[0] });
-      else msgs.push({ from: 'them', text: 'Sorry: ' + ui.err });
-      render();
+      if (act({ type: 'tradeOffer', to: ui.tradeTeam, give: g ? [g] : [], want: w ? [w] : [], cash: sign * amt })) { ui.give = ''; ui.want = ''; ui.tcash = ''; render(); }
     });
     on('[data-tacc]', el => { act({ type: 'tradeAccept', id: +el.dataset.tacc }); });
     on('[data-trej]', el => { act({ type: 'tradeReject', id: +el.dataset.trej }); });
     on('[data-twd]', el => { act({ type: 'tradeWithdraw', id: +el.dataset.twd }); });
-    on('[data-dir]', el => { ui.dir = el.dataset.dir; render(); const c = $('#chat'); if (c) c.scrollTop = c.scrollHeight; });
-    on('[data-film]', el => { ui.film = el.dataset.film; ui.pick = null; if (v.phase === 'shopping') ui.offerFilm = el.dataset.film; render(); });
-    on('[data-assign]', (el, e) => { e.stopPropagation(); ui.film = el.dataset.sid; ui.pick = ui.pick === el.dataset.assign ? null : el.dataset.assign; render(); });
-    on('[data-set]', el => { const id = el.dataset.set || null; if (act({ type: 'assign', scriptId: ui.film, role: ui.pick, id })) { ui.pick = null; render(); } });
-    on('[data-mk]', el => { ui.mk = +el.dataset.mk; render(); });
-    on('#release', () => { if (act({ type: 'release', scriptId: ui.film, marketing: ui.mk == null ? 1 : ui.mk })) { ui.film = null; render(); } });
-    on('#offer', () => {
-      const amt = parseInt($('#oamt').value, 10), eq = parseInt($('#oeq').value, 10) || 0;
-      ui.oamt = $('#oamt').value; ui.oeq = eq; ui.offerFilm = $('#ofilm').value;
-      if (act({ type: 'offerDirector', dirId: ui.dir, scriptId: ui.offerFilm, amt, equity: eq })) { const c = $('#chat'); if (c) c.scrollTop = c.scrollHeight; }
+    // assembly: the dropdowns, marketing, release
+    on('[data-dd]', el => { if (el.dataset.locked) return; ui.open = ui.open === el.dataset.dd ? null : el.dataset.dd; render(); });
+    on('[data-ddpick]', (el, e) => {
+      e.stopPropagation();
+      const p = el.dataset.ddpick.split('|'), kind = p[0], film = p[1], id = p[2] || null;
+      ui.open = null;
+      act({ type: 'assign', scriptId: film, role: kind === 'c' ? 'cast' : 'crew', id });
     });
-    on('#acceptc', () => { act({ type: 'acceptCounter', dirId: ui.dir, scriptId: ui.offerFilm }); });
-    const ofilm = $('#ofilm'); if (ofilm) ofilm.onchange = () => { ui.offerFilm = ofilm.value; render(); };
-    const oeq = $('#oeq'); if (oeq) oeq.onchange = () => { ui.oeq = +oeq.value; };
-    const oamt = $('#oamt'); if (oamt) oamt.oninput = () => { ui.oamt = oamt.value; };
-    document.querySelectorAll('[data-bid]').forEach(el => { el.onkeydown = e => { if (e.key === 'Enter') { const amt = parseInt(el.value, 10); el.value = ''; act({ type: 'bid', scriptId: el.dataset.bid, amt }); } }; });
+    document.querySelectorAll('[data-mk]').forEach(el => { el.onchange = () => { const p = el.dataset.mk.split('|'); ui.mk[p[0]] = +p[1]; }; });
+    on('[data-release]', el => { act({ type: 'release', scriptId: el.dataset.release, marketing: ui.mk[el.dataset.release] == null ? 0 : ui.mk[el.dataset.release] }); });
   }
   $('#again-top').onclick = () => { if (!S || S.phase === 'welcome' || confirm('Abandon this game?')) newGame(); };
   $('#timers-top').onclick = e => {

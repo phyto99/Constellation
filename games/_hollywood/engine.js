@@ -47,6 +47,7 @@
     cfg.weeks = Object.assign({}, D.DEFAULTS.weeks, (config || {}).weeks);
     cfg.pools = Object.assign({}, D.DEFAULTS.pools, (config || {}).pools);
     const tm = (config || {}).timing || {};
+    cfg.mysteryCount = cfg.teams;                                  // the mystery auction has exactly one movie per team
     cfg.timing = { paced: !!tm.paced, mystery: Object.assign({}, D.DEFAULTS.timing.mystery, tm.mystery), scottish: Object.assign({}, D.DEFAULTS.timing.scottish, tm.scottish) };
     if (cfg.teams < 2 || cfg.teams > D.TEAMS.length) throw new Error('teams must be 2 to ' + D.TEAMS.length);
     if (cfg.mysteryCount + cfg.scottishCount > D.SCRIPTS.length) throw new Error('not enough scripts');
@@ -54,9 +55,9 @@
     const s = {
       v: 1, rng: (opts.seed == null ? 1 : opts.seed) >>> 0, config: cfg, phase: 'welcome', events: [], clock: 0,        // clock: ms into the auction
       teams: D.TEAMS.slice(0, cfg.teams).map((t, i) => ({ id: i, colorId: t.id, name: t.name + ' Studio', human: humans.indexOf(i) >= 0, bids: cfg.bids, ready: false, cast: [], crew: [] })),
-      scripts: [], mystery: { bids: {} }, scottish: { bids: [] },
+      scripts: [], mystery: { bids: {}, resolved: false }, scottish: { bids: [] },
       directors: D.DIRECTORS.map(d => ({ id: d.id, slotsLeft: cfg.directorSlots })),
-      castTeam: {}, crewTeam: {},                              // talent id -> team index that bought them
+      castTeam: {}, crewTeam: {}, crewPaid: {}, loyal: {},     // talent id -> team index; what each crew member was paid; who has hired whom before
       negotiations: {}, rejects: {}, blocked: {},
       trades: [], tradeSeq: 0,                                 // cast trades between teams (FACT: CastOffer)
       feed: [],                                                // the public news ticker
@@ -81,11 +82,12 @@
     return raw ? total : (total > 100 ? 100 : total <= 0 ? 0.1 : total);
   }
   const buzzOf = sc => (sc.buzz <= 0 ? 0.1 : sc.buzz > 100 ? 100 : sc.buzz);                      // FACT: Script.getBuzz
+  const crewCost = (s, crew) => (s.crewPaid[crew.id] != null ? s.crewPaid[crew.id] : crew.price);
   const marketingCost = (s, sc) => s.config.marketing[sc.marketing] || 0;                            // FACT: $0..$40M = level 0..4
   // FACT (Script.budget): every purchase and hire that went into the film.
   function budgetOf(s, sc) {
-    const cast = castOf(s, sc), crew = crewOf(s, sc);
-    return sc.mysteryBid + sc.scottishBid + (sc.director ? sc.director.fee : 0) + (cast ? cast.price : 0) + (crew ? crew.price : 0) + marketingCost(s, sc);
+    const crew = crewOf(s, sc);
+    return sc.mysteryBid + sc.scottishBid + (sc.director ? sc.director.fee : 0) + (crew ? crewCost(s, crew) : 0) + marketingCost(s, sc);
   }
   // What a film made after the director's cut, and what it made after its whole budget (FACT: scriptProfitAndLoss without
   // the partner split; the original subtracts the director's equity twice for the controlling team, this rebuild once).
@@ -112,21 +114,26 @@
   // ── what a team may see ─────────────────────────────────────────────────────
   function view(s, team) {
     const v = clone(s);
+    const sealed = s.phase === 'mystery';
     // A mystery film shows only its rating (the hexagon): title, genre, art and buzz are the buyer's secret until it is released.
-    v.scripts.forEach(sc => {
-      if (hiddenFrom(sc, team)) { sc.title = sc.genre = sc.summary = sc.img = sc.slug = null; sc.poster = false; sc.buzz = null; }
+    // While the auction runs, even who got which stays sealed.
+    s.scripts.forEach((sc, i) => {
+      const w = v.scripts[i], mystery = sc.pool === 'mystery';
+      if (hiddenFrom(sc, team) || (sealed && mystery)) { w.title = w.genre = w.summary = w.img = w.slug = null; w.poster = false; w.buzz = null; }
+      if (sealed && mystery) { w.team = null; w.mysteryBid = 0; w.closed = false; }
     });
-    if (s.phase === 'mystery') {
-      const mine = (s.mystery.bids[team] || {});
-      v.mystery.bids = {}; v.mystery.bids[team] = mine;
+    if (sealed) {
+      v.mystery.bids = {};
+      if (s.mystery.bids[team] != null) v.mystery.bids[team] = s.mystery.bids[team];
+      v.log = v.log.filter(e => !/^Mystery Auction: purchased/.test(e.text));
     }
     v.trades = v.trades.filter(t => t.from === team || t.to === team);                // offers are between two studios
     v.rng = 0;
     return v;
   }
 
-  const hiddenFrom = (sc, team) => sc.pool === 'mystery' && !sc.unsoldMystery && !sc.released && sc.team !== team;
-  const label = sc => (sc.pool === 'mystery' && !sc.unsoldMystery && !sc.released ? 'a mystery film' : "'" + sc.title + "'");
+  const hiddenFrom = (sc, team) => sc.pool === 'mystery' && !sc.released && sc.team !== team;
+  const label = sc => (sc.pool === 'mystery' && !sc.released ? 'a mystery film' : "'" + sc.title + "'");
   function log(s, team, text, amt) { s.log.push({ team, text, amt: amt == null ? null : Math.round(amt * 10) / 10, phase: s.phase }); }
   // What everyone sees scroll past: purchases, signings, trades, headlines. Kept short.
   function news(s, team, text, quote) {
@@ -162,25 +169,23 @@
       team.ready = a.value !== false;
     },
 
-    // Sealed bid on a mystery script. One bid from the shared pool per script; bidding 0 withdraws and refunds it.
+    // The mystery auction: every team bids ONCE, a price and nothing else. When the clock runs out (or everyone has bid) the best bid
+    // gets the best movie, the next bid the next, so each team gets exactly one movie, and pays its own bid. No bid = $0 and the worst.
     mysteryBid(s, team, a) {
       if (s.phase !== 'mystery') throw new Error('the mystery auction is not open');
-      const sc = scriptById(s, a.scriptId);
-      if (!sc || sc.pool !== 'mystery') throw new Error('that script is not in the mystery auction');
-      mustBeOpen(s, sc);
-      const mine = (s.mystery.bids[team.id] = s.mystery.bids[team.id] || {});
-      if (a.amt === 0) { if (mine[sc.id] != null) { delete mine[sc.id]; team.bids++; } return; }
+      if (s.mystery.resolved) throw new Error('the mystery auction has closed');
+      if (s.mystery.bids[team.id] != null) throw new Error('you have already bid: everyone bids once');
       bidAmount(s, a.amt);
-      if (mine[sc.id] == null) { if (team.bids < 1) throw new Error('no bids remaining'); team.bids--; }
-      mine[sc.id] = a.amt;
-      refill(s, sc);                                           // everyone sees the timer climb back up, never the amount
+      if (team.bids < 1) throw new Error('no bids remaining');
+      team.bids--;
+      s.mystery.bids[team.id] = a.amt;
     },
 
     // Open bid on a script in the scottish auction. FACT: it must beat the current top bid; it spends one bid.
     bid(s, team, a) {
       if (s.phase !== 'scottish') throw new Error('the bidding is not open');
       const sc = scriptById(s, a.scriptId);
-      if (!sc || sc.team != null || sc.pool === 'mystery' && !sc.unsoldMystery) throw new Error('that script is not up for bidding');
+      if (!sc || sc.team != null || sc.pool === 'mystery') throw new Error('that script is not up for bidding');
       mustBeOpen(s, sc);
       bidAmount(s, a.amt);
       if (team.bids < 1) throw new Error('no bids remaining');
@@ -191,7 +196,7 @@
       refill(s, sc);
     },
 
-    // Offer a director a fee and a share of the gross for one of your films.
+    // Offer a director a fee and a share of the gross for one of your films. Nothing else can be said: a price and shares.
     offerDirector(s, team, a, rng) {
       if (s.phase !== 'shopping') throw new Error('talent is hired during Acquire Talent');
       const sc = scriptById(s, a.scriptId);
@@ -207,24 +212,15 @@
       const slots = s.directors.find(d => d.id === dir.id);
       chat.push({ from: 'you', type: 'offer', amt, equity });
       if (s.blocked[key] || slots.slotsLeft < 1) { chat.push({ from: 'them', type: 'blocked', text: dir.name + ' ' + D.BLOCKED_LINE }); return; }
-      const voice = D.VOICES[dir.voice];
-      const pick = list => list[Math.floor(rng() * list.length)];
-      const ask = directorAsk(dir, sc);
-      const value = amt + equity / 100 * sc.rating;               // FACT: getValueOfOffer = amt + equity/100 * script rating
-      const ratio = value / ask;
-      chat.push({ from: 'them', type: 'thinking', text: pick(voice.thinking) });
-      if (ratio >= 1) {
-        signDirector(s, team, sc, dir, amt, equity);
-        chat.push({ from: 'them', type: 'accept', text: pick(voice.accept) });
-      } else if (ratio >= 0.85) {
-        chat.push({ from: 'them', type: 'close', text: pick(voice.close) });
-      } else if (ratio >= 0.6) {
-        const counterAmt = Math.max(amt + 1, Math.ceil(ask - equity / 100 * sc.rating));
-        chat.push({ from: 'them', type: 'counter', amt: counterAmt, equity, text: pick(voice.counter) + ' $' + counterAmt + 'M' + equityText(equity) + '?' });
-      } else {
-        const n = (s.rejects[key] = (s.rejects[key] || 0) + 1);
-        if (n >= 2) s.blocked[key] = true;                          // two flat refusals and the director looks elsewhere
-        chat.push({ from: 'them', type: 'reject', text: pick(voice.reject) });
+      const per = D.PERSONALITIES[dir.pers];
+      const value = amt + per.equityLove * equity / 100 * sc.rating;     // FACT: amt + equity/100 * rating, scaled by how much they like shares
+      const r = answer(s, rng, dir, per, key, directorAsk(dir, sc) * loyalty(s, per, dir.id, team.id), value, chat);
+      if (r.verdict === 'accept') signDirector(s, team, sc, dir, amt, equity);
+      else if (r.verdict === 'counter') {
+        let cAmt, cEq = equity;
+        if (per.counter === 'shares' && equity < s.config.maxShares * 10) { cEq = equity + 10; cAmt = Math.max(1, Math.ceil(r.ask - per.equityLove * cEq / 100 * sc.rating)); }
+        else cAmt = Math.max(amt + 1, Math.ceil(r.ask * (per.counter === 'sly' ? 1.1 : 1) - per.equityLove * equity / 100 * sc.rating));
+        chat.push({ from: 'them', type: 'counter', amt: cAmt, equity: cEq, text: r.pick(r.L.counter) + ' $' + cAmt + 'M' + equityText(cEq) + '?' });
       }
     },
 
@@ -243,8 +239,45 @@
       chat.push({ from: 'you', type: 'accept', amt: last.amt, equity: last.equity });
     },
 
-    // Buy a cast member or a crew member into your roster (they go on a film with `assign`).
-    hireCast(s, team, a) { hireTalent(s, team, a.id, 'cast'); },
+    // Offer a crew member a price for one of your films. Nothing else can be said: a price. Crew are never bought at the list
+    // price by default: the list price is only what a fair deal costs, and each crew member bargains in their own way.
+    offerCrew(s, team, a, rng) {
+      if (s.phase !== 'shopping' && !isAssembly(s.phase)) throw new Error('talent is hired before a season');
+      const sc = scriptById(s, a.scriptId);
+      const crew = byId(D.CREW, a.crewId);
+      if (!sc || sc.team !== team.id) throw new Error('you can only hire for a film you control');
+      if (!crew) throw new Error('no such crew');
+      if (sc.released) throw new Error('that film is already released');
+      if (sc.crew) throw new Error('that film already has a crew');
+      const amt = bidAmount(s, a.amt);
+      const key = team.id + '|' + crew.id + '|' + sc.id;
+      const chat = (s.negotiations[key] = s.negotiations[key] || []);
+      chat.push({ from: 'you', type: 'offer', amt });
+      if (s.blocked[key] || s.crewTeam[crew.id] != null) { chat.push({ from: 'them', type: 'blocked', text: crew.name + ' ' + D.BLOCKED_LINE }); return; }
+      if (team.crew.length + 1 > ownedBy(s, team.id).length) throw new Error('at most one crew per film you own');
+      const per = D.PERSONALITIES[crew.pers];
+      const r = answer(s, rng, crew, per, key, crew.price * loyalty(s, per, crew.id, team.id), amt, chat);
+      if (r.verdict === 'accept') hireCrewFor(s, team, crew, sc, amt);
+      else if (r.verdict === 'counter') {
+        const cAmt = Math.max(amt + 1, Math.ceil(r.ask * (per.counter === 'sly' ? 1.1 : 1)));
+        chat.push({ from: 'them', type: 'counter', amt: cAmt, text: r.pick(r.L.counter) + ' $' + cAmt + 'M?' });
+      }
+    },
+    acceptCrewCounter(s, team, a) {
+      const sc = scriptById(s, a.scriptId);
+      const crew = byId(D.CREW, a.crewId);
+      if (!sc || !crew || sc.team !== team.id) throw new Error('you can only hire for a film you control');
+      if (sc.crew) throw new Error('that film already has a crew');
+      const chat = s.negotiations[team.id + '|' + crew.id + '|' + sc.id] || [];
+      const last = chat[chat.length - 1];
+      if (!last || last.type !== 'counter') throw new Error('there is no counter-offer to accept');
+      if (s.crewTeam[crew.id] != null) throw new Error(crew.name + ' ' + D.BLOCKED_LINE);
+      if (team.crew.length + 1 > ownedBy(s, team.id).length) throw new Error('at most one crew per film you own');
+      hireCrewFor(s, team, crew, sc, last.amt);
+      chat.push({ from: 'you', type: 'accept', amt: last.amt });
+    },
+
+    // Crew bought outright at their list price (the bots' way).
     hireCrew(s, team, a) { hireTalent(s, team, a.id, 'crew'); },
 
     // Put cast or crew you own on a film you control, or take them off (id: null puts the studio in the job).
@@ -367,31 +400,85 @@
     s.scripts.forEach(sc => { if (sc.team === from.id && sc.cast === id) sc.cast = null; });            // they leave the film they were on
   }
 
+  // What a director would want, before their temperament. Outside their genre they cost more (a fussy one far more).
   function directorAsk(dir, sc) {
-    const match = dir.genres.indexOf(sc.genre) >= 0;
-    return dir.fee * (match ? 1 : 1.5) * (0.7 + 0.6 * dir.conf / 100);           // INVENTED
+    const match = dir.genres.indexOf(sc.genre) >= 0, per = D.PERSONALITIES[dir.pers];
+    return dir.fee * (match ? 1 : (per.fussy ? 1.9 : 1.5)) * (0.7 + 0.6 * dir.conf / 100);           // INVENTED
+  }
+  // The same, times their greed: what a bot should open with.
+  const directorAskFor = (dir, sc) => directorAsk(dir, sc) * D.PERSONALITIES[dir.pers].greed;
+  const loyalty = (s, per, id, teamId) => Math.pow(per.loyal, Math.min(2, s.loyal[id + '|' + teamId] || 0));
+  function linesOf(person) {
+    if (person.voice === 'en') return D.LINES[person.pers];
+    const v = D.VOICES[person.voice];
+    return { thinking: v.thinking, close: v.close, counter: v.counter, accept: v.accept, reject: v.reject, insulted: v.reject };
+  }
+  // One round of haggling: what a person says to an offer worth `value` when their fair price is `ask0`. The answer depends on their
+  // personality: they accept at a share of the price, hint when close (or not), counter, refuse, are insulted, or lose patience.
+  function answer(s, rng, person, per, key, ask0, value, chat) {
+    const L = linesOf(person);
+    const pick = list => list[Math.floor(rng() * list.length)];
+    chat.push({ from: 'them', type: 'thinking', text: pick(L.thinking) });
+    const ask = ask0 * per.greed * (per.mood ? 1 + (rng() * 2 - 1) * per.mood : 1);
+    const ratio = value / ask;
+    let verdict;
+    if (per.pride && ratio < per.pride) verdict = 'insulted';
+    else if (ratio >= per.accept) verdict = 'accept';
+    else if (per.hint && ratio >= per.accept - 0.15) verdict = 'close';
+    else if (ratio >= per.floor) verdict = 'counter';
+    else verdict = 'reject';
+    if (verdict === 'accept') chat.push({ from: 'them', type: 'accept', text: pick(L.accept) });
+    else if (verdict === 'close') chat.push({ from: 'them', type: 'close', text: pick(L.close) });
+    else if (verdict === 'insulted') {
+      s.blocked[key] = true;                                             // a proud person who is insulted looks elsewhere at once
+      chat.push({ from: 'them', type: 'reject', text: pick(L.insulted) });
+      chat.push({ from: 'them', type: 'blocked', text: person.name + ' ' + D.BLOCKED_LINE });
+    } else if (verdict === 'reject') {
+      const n = (s.rejects[key] = (s.rejects[key] || 0) + 1);
+      if (n >= per.patience) s.blocked[key] = true;                      // patience runs out
+      chat.push({ from: 'them', type: 'reject', text: pick(L.reject) });
+    }
+    return { verdict, ask, ratio, pick, L };
   }
   const equityText = e => (e === 0 ? '' : ' and ' + e / 10 + ' share' + (e === 10 ? '' : 's'));   // FACT wording
   function signDirector(s, team, sc, dir, amt, equity) {
     sc.director = { id: dir.id, fee: amt, equity };
     s.directors.find(d => d.id === dir.id).slotsLeft--;
+    s.loyal[dir.id + '|' + team.id] = (s.loyal[dir.id + '|' + team.id] || 0) + 1;
     logShared(s, sc, "hired director '" + dir.name + "'", amt);
     news(s, team.id, 'signs director ' + dir.name + ' for ' + label(sc));
   }
+  // Crew at their list price (bots), or at a haggled price (hireCrewFor). Cast are never hired: they are dealt, then traded.
   function hireTalent(s, team, id, role) {
+    if (role !== 'crew') throw new Error('cast are traded, not hired');
     if (s.phase !== 'shopping' && !isAssembly(s.phase)) throw new Error('talent is hired before a season');
-    const list = role === 'cast' ? D.CAST : D.CREW;
-    const item = byId(list, id);
-    if (!item) throw new Error('no such ' + role);
-    const owners = role === 'cast' ? s.castTeam : s.crewTeam;
-    if (owners[id] != null) throw new Error(item.name + ' is already hired');
-    const owned = ownedBy(s, team.id).length;
-    if (role === 'cast' && team.cast.length + 1 > s.config.maxCastPerScript * owned) throw new Error('at most ' + s.config.maxCastPerScript + ' cast per film you own');   // FACT
-    if (role === 'crew' && team.crew.length + 1 > owned) throw new Error('at most one crew per film you own');                                                      // INVENTED
-    owners[id] = team.id;
-    team[role].push(id);
-    log(s, team.id, 'hired ' + role + " '" + item.name + "'", -item.price);
-    news(s, team.id, 'hires ' + role + ' ' + item.name);
+    const item = byId(D.CREW, id);
+    if (!item) throw new Error('no such crew');
+    if (s.crewTeam[id] != null) throw new Error(item.name + ' is already hired');
+    if (team.crew.length + 1 > ownedBy(s, team.id).length) throw new Error('at most one crew per film you own');                                                      // INVENTED
+    s.crewTeam[id] = team.id;
+    team.crew.push(id);
+    log(s, team.id, "hired crew '" + item.name + "'", -item.price);
+    news(s, team.id, 'hires crew ' + item.name);
+  }
+  function hireCrewFor(s, team, crew, sc, amt) {
+    s.crewTeam[crew.id] = team.id;
+    team.crew.push(crew.id);
+    s.crewPaid[crew.id] = amt;
+    s.loyal[crew.id + '|' + team.id] = (s.loyal[crew.id + '|' + team.id] || 0) + 1;
+    sc.crew = crew.id;
+    log(s, team.id, "hired crew '" + crew.name + "'", -amt);
+    news(s, team.id, 'hires crew ' + crew.name + ' for ' + label(sc));
+  }
+  // Each team is dealt its cast at the start of Acquire Talent (about one per film and a spare), and from then on cast only change
+  // hands by trade. In the original, cast were only ever traded: "traded OSAKA to team gold for AKIRA".
+  function dealCast(s, rng) {
+    const pool = shuffle(D.CAST.map(c => c.id), rng);
+    s.teams.forEach(t => {
+      const owned = ownedBy(s, t.id).length;
+      const n = Math.min(s.config.maxCastPerScript * owned, Math.max(2, owned + 1));
+      for (let i = 0; i < n && pool.length; i++) { const id = pool.pop(); t.cast.push(id); s.castTeam[id] = t.id; }
+    });
   }
   const topBid = (s, scriptId) => s.scottish.bids.filter(b => b.scriptId === scriptId).sort((a, b) => b.amt - a.amt || a.n - b.n)[0];
   // FACT (Bid.getWinningBid / getSecondPlaceBid): the best bid of each team, in order; second place is the next team.
@@ -405,48 +492,63 @@
   // Time is an input, never read from a clock: the page (or later a server) calls tick(state, ms). Each movie is announced in turn
   // (spacing = bidding time / number of movies), stays open for `windowMs` after it was announced or last bid on, and closes by itself.
   const auctionKind = s => (s.phase === 'mystery' ? 'mystery' : 'scottish');
-  const inAuction = (s, sc) => (s.phase === 'mystery' ? sc.pool === 'mystery' : (s.phase === 'scottish' && sc.team == null && (sc.pool === 'scottish' || sc.unsoldMystery)));
+  const inAuction = (s, sc) => (s.phase === 'mystery' ? sc.pool === 'mystery' : (s.phase === 'scottish' && sc.team == null && sc.pool === 'scottish'));
   const auctionScripts = s => s.scripts.filter(sc => inAuction(s, sc));
   const isOpen = (s, sc) => !sc.closed && s.clock >= sc.opensAt;
   function mustBeOpen(s, sc) {
     if (sc.closed) throw new Error('bidding on that script has closed');
     if (s.clock < sc.opensAt) throw new Error('that script has not been announced yet');
   }
+  // Mystery: one hexagon per team, announced one at a time over (totalMs - leewayMs), the leeway left to decide in. Open auction: a movie
+  // every totalMs / count, each with its own window.
   function schedule(s, list, kind) {
-    const a = s.config.timing[kind], paced = s.config.timing.paced, spacing = list.length ? a.totalMs / list.length : 0;
+    const a = s.config.timing[kind], paced = s.config.timing.paced;
+    if (kind === 'mystery') {
+      const spacing = list.length ? Math.max(0, a.totalMs - a.leewayMs) / list.length : 0;
+      list.forEach((sc, i) => { sc.lot = kind; sc.closed = false; sc.opensAt = paced ? Math.round(i * spacing) : 0; sc.deadline = null; });
+      return;
+    }
+    const spacing = list.length ? a.totalMs / list.length : 0;
     list.forEach((sc, i) => { sc.lot = kind; sc.closed = false; sc.opensAt = paced ? Math.round(i * spacing) : 0; sc.deadline = paced ? sc.opensAt + a.windowMs : null; });
   }
-  function refill(s, sc) {                                      // a bid sends the timer back to full
+  function refill(s, sc) {                                      // a bid sends the timer back to full (the open auction)
     if (!s.config.timing.paced) return;
-    sc.deadline = s.clock + s.config.timing[auctionKind(s)].windowMs;
+    sc.deadline = s.clock + s.config.timing.scottish.windowMs;
     s.events.push({ type: 'timer', scriptId: sc.id });
   }
+  const allBid = s => s.teams.every(t => s.mystery.bids[t.id] != null);
+  const allAnnounced = s => s.scripts.filter(x => x.pool === 'mystery').every(x => s.clock >= x.opensAt);
   function tick(state, dt) {
     const s = clone(state);
     s.events = [];
     if (!s.config.timing.paced || (s.phase !== 'mystery' && s.phase !== 'scottish')) return s;
     s.clock += dt;
     const rng = makeRng(s);
+    if (s.phase === 'mystery') {                                // it ends when the clock runs out, or when everyone has bid and every hexagon has been shown
+      if (!s.mystery.resolved && (s.clock >= s.config.timing.mystery.totalMs || (allBid(s) && allAnnounced(s)))) resolveMystery(s, rng);
+      return s;
+    }
     auctionScripts(s).forEach(sc => {
-      if (!sc.closed && s.clock >= sc.opensAt && sc.deadline != null && s.clock >= sc.deadline) closeScript(s, sc, rng);
+      if (!sc.closed && s.clock >= sc.opensAt && sc.deadline != null && s.clock >= sc.deadline) closeScottish(s, sc, rng);
     });
     return s;
   }
-  const allClosed = s => auctionScripts(s).every(sc => sc.closed);
-  function closeScript(s, sc, rng) { return (s.phase === 'mystery' ? closeMystery : closeScottish)(s, sc, rng); }
-  function closeAll(s, rng) { auctionScripts(s).forEach(sc => { if (!sc.closed) closeScript(s, sc, rng); }); }
+  const allClosed = s => (s.phase === 'mystery' ? !!s.mystery.resolved : auctionScripts(s).every(sc => sc.closed));
+  function closeAll(s, rng) { auctionScripts(s).forEach(sc => { if (!sc.closed) closeScottish(s, sc, rng); }); }
 
-  // Highest sealed bid wins and pays its own bid; ties go to a coin flip. No bids: the movie moves on to the open auction.
-  function closeMystery(s, sc, rng) {
-    sc.closed = true;
-    const bids = Object.keys(s.mystery.bids).map(t => ({ team: +t, amt: (s.mystery.bids[t] || {})[sc.id] })).filter(b => b.amt != null);
-    if (!bids.length) { sc.unsoldMystery = true; return; }
-    const top = Math.max.apply(null, bids.map(b => b.amt));
-    const tied = bids.filter(b => b.amt === top);
-    const win = tied[Math.floor(rng() * tied.length)];
-    sc.team = win.team; sc.mysteryBid = win.amt;
-    log(s, win.team, "Mystery Auction: purchased '" + sc.title + "'", -win.amt);                 // the buyer's own log may name it
-    s.events.push({ type: 'mysteryWon', scriptId: sc.id, team: win.team, amt: win.amt });
+  // The best bid gets the best movie, the next bid the next one, and so on: every team gets exactly one, and pays what it bid. A team
+  // that did not bid pays nothing and gets what is left. Equal bids are settled by a seeded coin.
+  function resolveMystery(s, rng) {
+    if (s.mystery.resolved) return;
+    s.mystery.resolved = true;
+    const films = s.scripts.filter(x => x.pool === 'mystery').sort((a, b) => b.rating - a.rating || (a.id < b.id ? -1 : 1));
+    const order = s.teams.map(t => ({ id: t.id, amt: s.mystery.bids[t.id] || 0, coin: rng() })).sort((a, b) => b.amt - a.amt || a.coin - b.coin);
+    order.forEach((o, i) => {
+      const sc = films[i];
+      sc.team = o.id; sc.mysteryBid = o.amt; sc.closed = true;
+      log(s, o.id, "Mystery Auction: purchased '" + sc.title + "'", -o.amt);                       // the buyer's own log may name it
+      s.events.push({ type: 'mysteryWon', scriptId: sc.id, team: o.id, amt: o.amt, rank: i });
+    });
   }
   // Each script goes to its top bidder, who pays; the next team's best bid makes it a silent partner at no cost.
   function closeScottish(s, sc) {
@@ -482,7 +584,7 @@
       const deck = shuffle(D.SCRIPTS.slice(), rng).slice(0, cfg.mysteryCount + cfg.scottishCount);
       s.scripts = deck.map((d, i) => ({
         id: 'f' + i, slug: d.id, title: d.title, genre: d.genre, summary: d.summary, img: d.img, poster: d.poster,     // ids say nothing about the film
-        pool: i < cfg.mysteryCount ? 'mystery' : 'scottish', lot: null, unsoldMystery: false, closed: false, opensAt: 0, deadline: null,
+        pool: i < cfg.mysteryCount ? 'mystery' : 'scottish', lot: null, closed: false, opensAt: 0, deadline: null,
         rating: Math.round(cfg.minScriptRating + rng() * (cfg.maxScriptRating - cfg.minScriptRating)),     // FACT: setInitialRatingAndBuzz
         buzz: Math.round(cfg.minBuzz + rng() * (cfg.maxBuzz - cfg.minBuzz)),
         team: null, partner: null, director: null, cast: null, crew: null,
@@ -494,9 +596,9 @@
     },
 
     // Whatever is still open closes now. The winners are announced together, as hexagon + team + bid, and nothing more: the film
-    // itself stays the buyer's secret. Unsold mystery films join the open auction.
+    // itself stays the buyer's secret.
     mystery(s, rng) {
-      closeAll(s, rng);
+      resolveMystery(s, rng);
       s.scripts.filter(sc => sc.pool === 'mystery' && sc.team != null).forEach(sc => news(s, sc.team, 'wins a mystery film for ' + money(sc.mysteryBid)));
       goto(s, 'mysteryResults');
     },
@@ -508,6 +610,7 @@
 
     scottish(s, rng) {
       closeAll(s, rng);
+      dealCast(s, rng);
       goto(s, 'shopping');
     },
 
@@ -644,7 +747,7 @@
     // Money is conserved: what the studios' ledgers add up to is what the films took in (after director cuts) minus every
     // purchase, fee, hire and marketing dollar that was spent.
     const spent = s.scripts.reduce((a, sc) => a + sc.mysteryBid + sc.scottishBid + (sc.director ? sc.director.fee : 0) + (sc.released ? marketingCost(s, sc) : 0), 0)
-      + Object.keys(s.castTeam).reduce((a, id) => a + byId(D.CAST, id).price, 0) + Object.keys(s.crewTeam).reduce((a, id) => a + byId(D.CREW, id).price, 0);
+      + Object.keys(s.crewTeam).reduce((a, id) => a + crewCost(s, byId(D.CREW, id)), 0);
     const seasonDone = season => D.PHASES.indexOf(s.phase) > D.PHASES.indexOf(season);          // its revenue reaches the ledger when it ends
     const taken = s.scripts.reduce((a, sc) => a + (sc.season && !seasonDone(sc.season) ? 0 : sc.revenue - directorCut(sc)), 0);
     const ledger = s.teams.reduce((a, t) => a + teamProfit(s, t.id), 0);
@@ -661,6 +764,6 @@
     return bad;
   }
 
-  return { init, act, advance, tick, isOpen, allClosed, auctionScripts, hiddenFrom, label, view, allReady, ratingOf, budgetOf, filmProfit, directorCut, teamProfit, standings, invariants,
+  return { directorAskFor, linesOf, init, act, advance, tick, isOpen, allClosed, auctionScripts, hiddenFrom, label, view, allReady, ratingOf, budgetOf, filmProfit, directorCut, teamProfit, standings, invariants,
     quality, reliability, castNames, topBid, rankedBids, directorAsk, equityText, money, scriptById, ownedBy, castOf, crewOf, directorOf, marketingCost, buzzOf, isAssembly, isPreview, isRelease, seasonOf };
 });

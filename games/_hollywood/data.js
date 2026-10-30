@@ -54,10 +54,12 @@
     // Auction pacing. TIMING AND PSYCHOLOGY: every choice below is explained in DESIGN.md. `paced: false` (the engine's default,
     // and the page's "timers off") opens every movie at once and never closes one by itself.
     //   totalMs   the bidding time, shared out over the movies: one is announced every totalMs / count
-    //   windowMs  the leeway: how long a movie stays open after it was announced or last bid on. Any bid refills it.
+    //   windowMs  (open auction) how long a movie stays open after it was announced or last bid on. Any bid refills it.
+    //   leewayMs  (mystery auction) time left after the last hexagon appears: everyone bids once, the auction ends when the clock
+    //             runs out or everyone has bid, and the best bid gets the best movie
     timing: {
       paced: false,
-      mystery:  { totalMs: 32000, windowMs: 10000 },    // 4 hexagons: one every 8s, each open at least 10s
+      mystery:  { totalMs: 40000, leewayMs: 12000 },    // one hexagon per team, announced one at a time over the first 28s; the last 12s are for deciding
       scottish: { totalMs: 100000, windowMs: 9000 },    // 20 movies: one every 5s, each open at least 9s
     },
     directorSlots: 2,            // films one director will take on in total (INVENTED)
@@ -130,9 +132,53 @@
         price: Math.max(4, Math.round(3 + rating * 0.35 + unit(name, 'c') * 4)) };
     });
   }
+  // ── personalities ────────────────────────────────────────────────────────────
+  // How a director or a crew member bargains. All INVENTED (the original's talent logic was server code that was not recovered); what
+  // the screenshots show is only that a director answers an offer with "thinking...", then a hint ("tu es proche") or a number.
+  //   greed       multiplies their fair price           accept  the share of that price they will take (1.0 = all of it)
+  //   floor       below this share they refuse, above it they counter
+  //   pride       below this share they are insulted: they walk away at once (0 = never insulted)
+  //   patience    flat refusals they put up with before they "look elsewhere"
+  //   hint        says "you are close" when within 15% (the tell); false = stonewalls
+  //   equityLove  how much they value a share of the gross (directors; 1 = the rating's worth)
+  //   mood        how much their price wobbles from one offer to the next (+/-)
+  //   fussy       a film outside their genre costs far more        loyal   a discount for a studio that has hired them before
+  //   counter     'cash' raises the fee, 'shares' asks for more of the gross, 'sly' asks 10% more than the real price
+  const PERSONALITIES = {
+    mercenary: { label: 'Mercenary', greed: 1.2, accept: 1.0, floor: 0.6, pride: 0, patience: 2, hint: false, equityLove: 0.5, mood: 0, fussy: false, loyal: 1, counter: 'cash', blurb: 'Cash only, no tells, no discounts.' },
+    diva:      { label: 'Diva',      greed: 1.35, accept: 1.05, floor: 0.7, pride: 0.6, patience: 1, hint: false, equityLove: 0.8, mood: 0.08, fussy: false, loyal: 1, counter: 'cash', blurb: 'Expensive and easily insulted: a lowball ends it.' },
+    gambler:   { label: 'Gambler',   greed: 1.0, accept: 0.95, floor: 0.4, pride: 0, patience: 3, hint: true, equityLove: 1.6, mood: 0.05, fussy: false, loyal: 1, counter: 'shares', blurb: 'Loves a share of the gross; discounts cash for it.' },
+    idealist:  { label: 'Idealist',  greed: 0.85, accept: 0.95, floor: 0.5, pride: 0.3, patience: 3, hint: true, equityLove: 1.1, mood: 0, fussy: true, loyal: 1, counter: 'cash', blurb: 'Cheap for a story they believe in, very dear for any other.' },
+    rookie:    { label: 'Rookie',    greed: 0.75, accept: 0.85, floor: 0.3, pride: 0, patience: 4, hint: true, equityLove: 1.0, mood: 0.05, fussy: false, loyal: 1, counter: 'cash', blurb: 'Cheap, eager, easy to read.' },
+    veteran:   { label: 'Veteran',   greed: 1.1, accept: 1.0, floor: 0.55, pride: 0.4, patience: 3, hint: false, equityLove: 0.9, mood: 0, fussy: false, loyal: 1, counter: 'sly', blurb: 'Patient and sly: the counter-offer is padded.' },
+    loyalist:  { label: 'Loyalist',  greed: 1.0, accept: 0.97, floor: 0.5, pride: 0.2, patience: 3, hint: true, equityLove: 1.0, mood: 0, fussy: false, loyal: 0.88, counter: 'cash', blurb: 'Gives a discount to a studio that has hired them before.' },
+    flake:     { label: 'Flake',     greed: 1.0, accept: 1.0, floor: 0.5, pride: 0, patience: 2, hint: true, equityLove: 1.0, mood: 0.3, fussy: false, loyal: 1, counter: 'cash', blurb: 'Their price wobbles 30% from one offer to the next: ask twice.' },
+  };
+  // English lines for the talent who speak English (the others speak their own language, from VOICES). `counter` is the start of a
+  // sentence that ends with the number.
+  const LINES = {
+    mercenary: { thinking: ['Numbers first.'], close: ['Almost. Not quite.'], counter: ['The price is', 'My rate:'], accept: ["Pay me and we're done."], reject: ['Not even close.'], insulted: ["Don't waste my time."] },
+    diva:      { thinking: ['Let me see if I care.'], close: ['Better. Still beneath me.'], counter: ['For me it would be', 'My fee is'], accept: ["Fine. I'll grace it."], reject: ['No.'], insulted: ['How dare you.'] },
+    gambler:   { thinking: ["What's the upside?"], close: ['Give me more of the gross.'], counter: ["I'll take", 'Make it'], accept: ["I'm in. Let's roll."], reject: ['Too safe.'], insulted: ['Not even a gamble.'] },
+    idealist:  { thinking: ['Is it a story I believe in?'], close: ['The story matters more than the money.'], counter: ['To do it right I need', 'It would take'], accept: ["Yes. Let's make it true."], reject: ["I can't."], insulted: ["This isn't about art, is it."] },
+    rookie:    { thinking: ['Um, let me check.'], close: ['Maybe? A bit more?'], counter: ['Would', 'Could you do'], accept: ['Yes! Thank you!'], reject: ['Sorry, no.'], insulted: ['Oh. I see.'] },
+    veteran:   { thinking: ["I've seen this before."], close: ["You're warm."], counter: ['Experience costs', 'For a film like this:'], accept: ["Done. Let's work."], reject: ['Come back with a real offer.'], insulted: ['Insulting.'] },
+    loyalist:  { thinking: ['Let me talk to the team.'], close: ['We know each other. Closer.'], counter: ['For you:', 'Between us:'], accept: ['Always happy to work with you.'], reject: ['Not like this.'], insulted: ['After everything?'] },
+    flake:     { thinking: ['Wait, what was it again?'], close: ['Ooh. Try again?'], counter: ['Maybe', 'How about'], accept: ['Sure! Why not!'], reject: ['Nah.'], insulted: ['Whoa.'] },
+  };
+  // Who is who. Directors: modelled on what the screenshots show (Jean's hint "tu es proche" makes him a hinting loyalist; Ridley, Denis
+  // and Otomo are the old hands; Rouge the diva; Hark and Bobo are cheap and curt), the rest by temperament. INVENTED, but each is on purpose.
+  const DIRECTOR_PERSONALITY = { Denis: 'veteran', Octavia: 'idealist', Hark: 'mercenary', Coogler: 'veteran', Rouge: 'diva', Ridley: 'veteran', Lynch: 'flake', Saul: 'idealist',
+    Bellamy: 'rookie', Bobo: 'rookie', Joon: 'gambler', Trinity: 'loyalist', Nausicaa: 'idealist', Otomo: 'veteran', Oshii: 'gambler', Jean: 'loyalist' };
+  const CREW_PERSONALITY = { Kyoto: 'loyalist', Tokyo: 'diva', Edin: 'mercenary', Tymen: 'flake', Okoko: 'rookie', Odessa: 'veteran', Bristl: 'rookie', Akita: 'idealist',
+    Amman: 'mercenary', Belem: 'loyalist', Dhaka: 'veteran', Dort: 'mercenary', Marfa: 'diva', Rino: 'rookie', Vik: 'flake' };
+
   const CAST = makeCast();
   const CREW = makeCrew();
-  const DIRECTOR_LIST = DIRECTORS.map(d => Object.assign({ id: 'dir-' + d.name.toLowerCase() }, d));
+  const PERS_IDS = Object.keys(PERSONALITIES);
+  const VOICE_KEYS = ['en', 'en', 'fr', 'jp', 'ko', 'terse'];
+  CREW.forEach(c => { c.pers = CREW_PERSONALITY[c.name] || PERS_IDS[hash(c.name + 'p') % PERS_IDS.length]; c.voice = VOICE_KEYS[hash(c.name + 'v') % VOICE_KEYS.length]; });
+  const DIRECTOR_LIST = DIRECTORS.map(d => Object.assign({ id: 'dir-' + d.name.toLowerCase(), pers: DIRECTOR_PERSONALITY[d.name] }, d));
 
   // FACT: art recovered from the original build (the misc-archives channel). Portraits by lower-case name: nine directors
   // (circle crop with their signature) and ten crew. Seven directors, five crew and all cast portraits are still missing.
@@ -143,5 +189,5 @@
   const TEAM_ICONS = { cyan: 'assets/teams/cyan.png', lime: 'assets/teams/lime.png', magenta: 'assets/teams/magenta.png', red: 'assets/teams/red.png', gold: 'assets/teams/gold.png' };
   const GENRE_ICONS = { 'space opera': 'assets/genres/space_opera.png' };
 
-  return { SCRIPTS, GENRES, PHASES, PHASE_LABEL, SEASONS, TEAMS, DEFAULTS, DIRECTORS: DIRECTOR_LIST, VOICES, BLOCKED_LINE, CAST, CREW, PORTRAITS, TEAM_ICONS, GENRE_ICONS };
+  return { PERSONALITIES, LINES, SCRIPTS, GENRES, PHASES, PHASE_LABEL, SEASONS, TEAMS, DEFAULTS, DIRECTORS: DIRECTOR_LIST, VOICES, BLOCKED_LINE, CAST, CREW, PORTRAITS, TEAM_ICONS, GENRE_ICONS };
 });
