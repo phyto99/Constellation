@@ -185,9 +185,15 @@
   const PORTRAITS = {};
   ['bellamy', 'coogler', 'denis', 'lynch', 'oshii', 'otomo', 'ridley', 'saul', 'trinity'].forEach(n => { PORTRAITS[n] = 'assets/directors/' + n + '.png'; });
   ['akita', 'amman', 'belem', 'dhaka', 'dort', 'marfa', 'okoko', 'rino', 'tokyo', 'vik'].forEach(n => { PORTRAITS[n] = 'assets/crew/' + n + '.png'; });
-  // The original's team icons (white on transparent) for five colours, and the genre icon for space opera; the rest are redrawn.
+  // The original's team icons (white on transparent) for five colours; the other team icons are redrawn.
   const TEAM_ICONS = { cyan: 'assets/teams/cyan.png', lime: 'assets/teams/lime.png', magenta: 'assets/teams/magenta.png', red: 'assets/teams/red.png', gold: 'assets/teams/gold.png' };
-  const GENRE_ICONS = { 'space opera': 'assets/genres/space_opera.png' };
+  // The genre icons (white on transparent, as the original's `assets/genre/*.png`). Space opera is the original file from misc-archives; the
+  // other seven were cut out of the screenshots, where each is about 27px, and redrawn as clean white-on-transparent PNGs. The grey ones are what
+  // a knocked-out film shows on the season ring (the original: `genre + "-gray"`).
+  const GENRE_ICONS = {}, GENRE_ICONS_GRAY = {};
+  ['cyberpunk', 'dystopia', 'first contact', 'hard sci-fi', 'robots', 'space opera', 'time travel', 'utopia'].forEach(g => {
+    GENRE_ICONS[g] = 'assets/genres/' + g.replace(' ', '_') + '.png'; GENRE_ICONS_GRAY[g] = 'assets/genres/' + g.replace(' ', '_') + '-gray.png';
+  });
 
-  return { PERSONALITIES, LINES, SCRIPTS, GENRES, PHASES, PHASE_LABEL, SEASONS, TEAMS, DEFAULTS, DIRECTORS: DIRECTOR_LIST, VOICES, BLOCKED_LINE, CAST, CREW, PORTRAITS, TEAM_ICONS, GENRE_ICONS };
+  return { PERSONALITIES, LINES, SCRIPTS, GENRES, PHASES, PHASE_LABEL, SEASONS, TEAMS, DEFAULTS, DIRECTORS: DIRECTOR_LIST, VOICES, BLOCKED_LINE, CAST, CREW, PORTRAITS, TEAM_ICONS, GENRE_ICONS, GENRE_ICONS_GRAY };
 });

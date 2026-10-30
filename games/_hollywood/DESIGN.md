@@ -21,7 +21,7 @@ The original game never explained itself: you were meant to work the rules out. 
 | `solo.html` | the page (no build step), built on the original's markup and class names |
 | `assets/css/original-*.css` | the original's own stylesheets, as recovered (only two font URLs replaced) |
 | `assets/posters/` | 67 recovered posters; the 10 missing ones get a generated poster |
-| `assets/directors/ crew/ teams/ genres/` | the recovered portraits and icons (see FACT); `alliance.png` is recovered but not used yet |
+| `assets/directors/ crew/ teams/ genres/` | the recovered portraits and icons (see FACT); `genres/` holds all 8 genre icons, white and grey (space opera is the original file, the other seven were cut out of the screenshots); `alliance.png` is recovered but not used yet |
 
 ## Timing and psychology (every choice, its number and its reason)
 
@@ -43,6 +43,7 @@ All the auction numbers live in one place, `DEFAULTS.timing` in `data.js` (and a
 | **Auto-advance after the last movie closes.** | 1.8 s beat | You see the last one close; nobody presses a button to move on. | design |
 | **Replies take a moment** (typing dots, then the answer; each reply its own bubble). | 0.9 s | The other side seems to think, which gives an offer weight and the answer drama; "close" after a near miss invites one more offer; a counter anchors the price. | original (typing animation, `timeToConsider`) |
 | **Everyone answers in character** (see Personalities): the same offer gets a yes from one person, "you are close" from another, a counter padded by 10% from a third, and a walk-out from a fourth. | - | Reading people becomes the skill: who is cheap, who hints, who is insulted, who will take shares. | the hint ("tu es proche") and "looking elsewhere": original; the personalities: invented |
+| **The phase ring is a smooth line that fills as the time passes**, with a dot that travels round it; the label is upper case and the seconds sit under it. (Progress.svelte sets the dash length to the circumference, r = 58, 1px; the stylesheet alone would draw 10-20 dashes, which is what an earlier version of this page did.) In the open auction the ring runs to the moment the last movie closes. | 0.2 s glide | Keeps the clock readable at a glance without a number to read. | original (Progress.svelte, Phase.svelte, Timer.svelte) |
 | **Camera flashes on the welcome screen**, the original's own sprite: after a random time up to 1 s, then every 3 s, one flash at a random place for 0.4 s, which shrinks over 1.5 s. | 0.4 s, 3 s | The game opens like a premiere. | original (Flashes) |
 | **Awards turn by themselves** at the end; click a studio's score to read its production log. | 4.5 s | Everyone can read how every rival made or lost its money. | from you |
 | **Other phases have one plain countdown, and READY ends it early.** | talent 120 s, assembly 70 s, preview 6 s, 3.6 s a weekend | Moderate pressure, never a hard stop for someone who is done; "timers off" removes it (every movie opens at once, with a READY button). | invented |
@@ -85,7 +86,7 @@ The bots haggle the same way: they open at a share of the price (`open`: balance
 - The mystery auction is a row of hexagons with the rating inside and one bid box; its results are hexagon, winner and bid (MysteryAuction, MysteryRating, MysteryAuctionResults). An open-auction card has a timer bar that bids refill, replaced by the owner's colour when it closes.
 - Look: black, Space Mono, pill buttons, team-colour equity bar of 10 segments (5 + 5 when partnered), hexagon = rating, bolt = buzz, blue-to-red meter with a white reliability band, radial box-office ring, profit chips, "SIMULATION COMPLETE" with BEST RATED / MOST REVENUE / LOWEST BUDGET, the production log of the studio you click.
 - Team shapes exist because a colour-blind player mixed up lime and gold (essay). Five of the team icons are the original art, recovered from misc-archives.
-- Recovered art (misc-archives, posted 2025-06-24): portraits of 9 directors (Bellamy, Coogler, Denis, Lynch, Oshii, Otomo, Ridley, Saul, Trinity), 10 crew (satellite views named for cities: Akita, Amman, Belem, Dhaka, Dort, Marfa, Okoko, Rino, Tokyo, Vik), the "alliance" icon, the space-opera genre icon.
+- Recovered art (misc-archives, posted 2025-06-24): portraits of 9 directors (Bellamy, Coogler, Denis, Lynch, Oshii, Otomo, Ridley, Saul, Trinity), 10 crew (satellite views named for cities: Akita, Amman, Belem, Dhaka, Dort, Marfa, Okoko, Rino, Tokyo, Vik), the "alliance" icon, the space-opera genre icon. Only that one genre icon is in the channel (the cached message pages list 45 attachments and no other); the other seven were cut out of your 2023 screenshots, where each is about 27px, and rebuilt as 64px white-on-transparent PNGs (the space-opera crop matches the original file, which is how that method was checked). The bundle names 16 genre files (each genre and `-gray`); the grey ones are used for knocked-out films.
 
 ## INVENTED (the original's server was not recovered)
 
@@ -107,7 +108,7 @@ The bots haggle the same way: they open at a share of the price (`open`: balance
 | Roster stats | every fee, rating, price, genre list beyond the glyphs, speech line (except Jean's), every personality | |
 | Bots | four personas and their numbers; they bid once in the mystery, haggle, answer trade offers (accept, counter with cash, refuse; the refusals and counters have lines, the acceptance is the original's own) and propose swaps | the original's rivals were people, so all bot behaviour is a guess |
 | Posters for 10 scripts | generated | the original art |
-| Art not yet recovered: portraits for 7 directors (Octavia, Hark, Rouge, Nausicaa, Bobo, Joon, Jean), 5 crew (Kyoto, Edin, Tymen, Odessa, Bristl) and all cast; 7 of the 8 genre icons (and their grey variants); the blue, orange and green team icons | generated avatars and redrawn glyphs stand in. Herbus Bold is a paid font (Eliott Grunewald, Ornamental & Title Type, eliottgrunewald.com); Righteous stands in. A licensed `assets/fonts/Herbus-Bold.otf` is picked up automatically | |
+| Art not yet recovered: portraits for 7 directors (Octavia, Hark, Rouge, Nausicaa, Bobo, Joon, Jean), 5 crew (Kyoto, Edin, Tymen, Odessa, Bristl) and all cast; the original files for 7 of the 8 genre icons (the page uses 64px copies cut from screenshots); the blue, orange and green team icons | generated avatars and redrawn glyphs stand in. Herbus Bold is a paid font (Eliott Grunewald, Ornamental & Title Type, eliottgrunewald.com); Righteous stands in. A licensed `assets/fonts/Herbus-Bold.otf` is picked up automatically | |
 
 ## Not built
 
