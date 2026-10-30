@@ -57,21 +57,22 @@ img.svelte-17yvi75 { vertical-align:middle; }
 .hexs { position:relative; width:100px; height:114px; margin:12px 22px; vertical-align:top; transition:transform .25s, opacity .5s; display:inline-block; }
 .hexs .hexring { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
 .hexs > div { position:absolute; inset:0; margin:0 !important; display:flex; align-items:center; justify-content:center; font-size:1.35em; }
-.hexs.fresh { animation:hexIn .8s cubic-bezier(.2,.9,.3,1.2) both; }
-@keyframes hexIn { from { opacity:0; transform:scale(.4) rotate(-25deg); } to { opacity:1; transform:none; } }
+/* a hexagon fades in when it appears; --d staggers them so they never arrive all at once, even with the timers off */
+.hexs.fresh { animation:fadeIn .9s ease both; animation-delay:var(--d, 0s); }
+@keyframes fadeIn { from { opacity:0; } to { opacity:1; } }
 .auction .mybox { min-height:84px; display:flex; flex-direction:column; align-items:center; gap:6px; }
-.auction input.svelte-1j8xc5h { border-bottom:1px solid #fff; width:130px; padding:6px 0; }
+.auction input.svelte-1j8xc5h { border:1px solid #fff; border-radius:0; width:150px; padding:7px 10px; }   /* the bid box: a rectangle */
 .confirmed.svelte-1j8xc5h:not(.fresh) { animation:none; opacity:.6; transform:translateY(-15px); }
-.results .rwrap { animation:popIn .6s cubic-bezier(.2,.9,.3,1.2) both; }
-@keyframes popIn { from { opacity:0; transform:scale(.5); } to { opacity:1; transform:none; } }
-.results .bid.svelte-1nlw3im { display:flex; align-items:center; justify-content:center; gap:5px; height:26px; margin-top:6px; animation:none; }
+.results .rwrap.fresh { animation:fadeIn .9s ease both; animation-delay:var(--d, 0s); }
+.results .bid.svelte-1nlw3im { display:flex; align-items:center; justify-content:center; gap:5px; height:26px; margin-top:6px; }
 .bid svg { width:13px; height:13px; flex:none; }
 .left .bid.svelte-1nlw3im { display:flex; align-items:center; gap:4px; font-size:.78em; height:24px; }
 .remaining { text-align:center; margin:16px 0 0; font-size:.9em; letter-spacing:1px; }
 
 /* animate once: only new things (.fresh) play their entrance, a redraw never replays them */
 .bid.svelte-1nlw3im:not(.fresh) { animation:none; }
-.results .bid.svelte-1nlw3im.fresh { animation:none; }
+/* the winner's bid pops in as the original's .bid does (0.45s), just after its hexagon has begun to fade in */
+.results .bid.svelte-1nlw3im.fresh { animation:svelte-1nlw3im-pop-in .45s both; animation-delay:calc(var(--d, 0s) + .4s); }
 .owner.svelte-1pd0inp:not(.fresh) { animation:none; }
 .wrapper.svelte-1pd0inp.fade.settled { animation:none; opacity:.65; }
 .wrapper.svelte-1pd0inp.fade { transition:opacity .6s; }
@@ -80,7 +81,7 @@ img.svelte-17yvi75 { vertical-align:middle; }
 .timer.svelte-1pd0inp { box-shadow:0 0 6px rgba(255,255,255,.6); }
 .chat .row .them:not(.fresh), .chat .row .you:not(.fresh) { animation:none !important; }
 /* the original's card is nowrap and clips what overflows it, so an inline box falls off the right edge: put it on its own line under the card */
-.script.svelte-1cwgam3 input.svelte-1pd0inp { display:block; border:1px solid #9a9a9a; border-radius:3em; padding:5px 14px; width:140px; margin:10px 0 10px 25px; text-align:center; background:#000; }
+.script.svelte-1cwgam3 input.svelte-1pd0inp { display:block; border:1px solid #bdbdbd; border-radius:0; padding:6px 10px; width:150px; margin:10px 0 10px 25px; text-align:center; background:#000; }
 .script.svelte-1cwgam3 input.svelte-1pd0inp:focus { border-color:#fff; outline:none; box-shadow:0 0 8px rgba(255,255,255,.4); }
 
 /* talent: lists, chat, offer rows */
@@ -425,7 +426,7 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
   const HEX_OUT = 'M50 2 L97 29 L97 85 L50 112 L3 85 L3 29 Z', HEX_IN = 'M50 13 L87.6 34.6 L87.6 79.4 L50 101 L12.4 79.4 L12.4 34.6 Z';
   function hexEl(sc, o) {
     o = o || {};
-    return '<div class="script svelte-zy2jbs hexs' + (o.fresh ? ' fresh' : '') + '">' +
+    return '<div class="script svelte-zy2jbs hexs' + (o.fresh ? ' fresh' : '') + '"' + (o.delay ? ' style="--d:' + o.delay + 's"' : '') + '>' +
       '<svg class="hexring" viewBox="0 0 100 114"><path d="' + HEX_IN + '" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.4"/><path d="' + HEX_OUT + '" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>' +
       '<div class="svelte-zy2jbs">' + (sc.rating / 10) + '</div></div>';            // the original prints rating / 10 as it is: 6.2, 8
   }
@@ -439,14 +440,14 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
     const box = mine != null ? '<div class="confirmed svelte-1j8xc5h' + (isFresh('ybid:' + mine) ? ' fresh' : '') + '">YOU BID $' + mine + 'M</div>'
       : '<input class="svelte-1j8xc5h" id="mybid" data-keep="mybid" type="number" min="1" placeholder="TYPE BID">';
     return head(v) + '<div class="auction svelte-1j8xc5h" style="margin-top:6vh"><div class="scripts svelte-1j8xc5h">' +
-      list.map(sc => hexEl(sc, { fresh: isFresh('hex:' + sc.id) })).join('') + '</div><div class="wrapper svelte-1j8xc5h"><div class="mybox">' + box + '</div></div></div>' + bidsLeft(v) + readyBtn(v);
+      list.map((sc, i) => hexEl(sc, { fresh: isFresh('hex:' + sc.id), delay: paced() ? 0 : i * 0.7 })).join('') + '</div><div class="wrapper svelte-1j8xc5h"><div class="mybox">' + box + '</div></div></div>' + bidsLeft(v) + readyBtn(v);
   }
   // Results: the movies from best to worst, and under each the team that got it and its bid. Nothing else.
   function mysteryResults(v) {
     const list = v.scripts.filter(x => x.lot === 'mystery').sort((a, b) => b.rating - a.rating || (a.id < b.id ? -1 : 1));
     return head(v) + '<div class="results svelte-1chgsyc" style="margin-top:9vh">' + list.map((sc, i) =>
-      '<div class="result svelte-1chgsyc"><div class="rwrap" style="animation-delay:' + (i * 0.45) + 's">' + hexEl(sc) +
-      '<div class="bid svelte-1nlw3im" style="background:' + teamOf(sc.team).hex + ';color:#000;border-color:' + teamOf(sc.team).hex + '">' + tglyph(sc.team) + ' $' + sc.mysteryBid + 'M</div></div></div>').join('') +
+      '<div class="result svelte-1chgsyc"><div class="rwrap' + (isFresh('res:' + sc.id) ? ' fresh' : '') + '" style="--d:' + (i * 0.6) + 's">' + hexEl(sc) +
+      '<div class="bid svelte-1nlw3im' + (isFresh('resbid:' + sc.id) ? ' fresh' : '') + '" style="background:' + teamOf(sc.team).hex + ';color:#000;border-color:' + teamOf(sc.team).hex + '">' + tglyph(sc.team) + ' $' + sc.mysteryBid + 'M</div></div></div>').join('') +
       '</div>' + (timer ? '' : '<div class="center" style="margin-top:26px"><button class="go" id="next">CONTINUE</button></div>');
   }
 
