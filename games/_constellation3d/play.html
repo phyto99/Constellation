@@ -70,6 +70,14 @@ body:not(.placement-phase) #shipPicker { display: none; }
 #mapGallery { position: fixed; inset: 0; z-index: 600; background: #000; overflow: auto; padding: 20px 24px 40px; }
 #mapGalleryHead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
 #mapGalleryBody { --gal-ink: #fff; --gal-quiet: rgba(255,255,255,0.45); --gal-rule: rgba(255,255,255,0.18); --gal-strong: rgba(255,255,255,0.35); --gal-ground: #000; --gal-wash: rgba(255,255,255,0.08); }
+#scoreboard { position: absolute; top: 16px; left: 16px; width: 234px; background: #000; border: 1px solid rgba(255,255,255,0.22); padding: 13px 15px; z-index: 400; }
+.sb-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+#sbTitle { font-size: 15px; font-weight: 600; }
+#sbClose { background: transparent; border: 1px solid rgba(255,255,255,0.3); color: #fff; width: 20px; height: 20px; font-size: 13px; line-height: 1; cursor: pointer; }
+.sb-cols { display: flex; gap: 14px; font-size: 9px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: rgba(255,255,255,0.38); margin-bottom: 10px; }
+.sb-row { margin-bottom: 8px; }
+.sb-total { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.sb-team { font-size: 9px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; }
 </style>
 </head>
 <body class="placement-phase">
@@ -86,6 +94,11 @@ body:not(.placement-phase) #shipPicker { display: none; }
 <div id="mapGallery" hidden>
   <div id="mapGalleryHead"><div class="panel-label" style="margin:0">Maps</div><button id="mapGalleryClose">Close</button></div>
   <div id="mapGalleryBody"></div>
+</div>
+<div id="scoreboard" hidden>
+  <div class="sb-head"><span id="sbTitle">Wins!</span><button id="sbClose" type="button">&times;</button></div>
+  <div class="sb-cols" id="sbCols"></div>
+  <div id="sbRows"></div>
 </div>
 <div id="shipPicker">
   <div class="panel-label" id="shipPickerLabel">Choose your ship</div>
@@ -125,6 +138,7 @@ body:not(.placement-phase) #shipPicker { display: none; }
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="mapgen.js"></script>
 <script src="ships.js"></script>
+<script src="scoring.js"></script>
 <script src="library/library.js"></script>
 <script src="gallery.js"></script>
 <script>
@@ -668,6 +682,38 @@ SpaceStrategyGame.prototype.teleportShip=function(ship,targetId){
   flash();
 };
 
+//-- SCOREBOARD (scoring.js). The formula is read off a recovered screenshot of c3d's own end-game panel (c3d_win.png):
+// Total = 2 x Distance + 10 x Number + 10 x HQ, best team first. showScoreboard() can be called any time (the
+// console, a test, or later a real end-of-game trigger) to see the standings as they stand; nothing calls it on
+// its own yet because what actually ends a c3d match is not settled (HQs are stated to be unstealable, so it is
+// not elimination) - ask before wiring a trigger.
+SpaceStrategyGame.prototype.scoreGraph=function(){
+  var self=this,hq={};
+  Object.keys(this._hqsPlaced).forEach(function(t){hq[t]=self._hqsPlaced[t];});
+  return{pos:this.nodes.map(function(n){return[n.position.x,n.position.y,n.position.z];}),
+    edges:this.edges.map(function(e){return[e.node1,e.node2];}),
+    owner:function(id){return self.nodeStates[id]||null;},hq:hq};
+};
+SpaceStrategyGame.prototype.scoreTable=function(){return Scoring.table(this.scoreGraph(),['cyan','magenta','lime']);};
+SpaceStrategyGame.prototype.showScoreboard=function(){
+  var rows=this.scoreTable(),winner=Scoring.winner(rows),self=this;
+  document.getElementById('sbTitle').textContent=winner?winner.toUpperCase()+' Wins!':'Draw';
+  document.getElementById('sbTitle').style.color=winner?'#'+new THREE.Color(this.teamHex(winner)).getHexString():'#fff';
+  var cols=document.getElementById('sbCols');
+  while(cols.firstChild)cols.removeChild(cols.firstChild);
+  Scoring.COLUMNS.forEach(function(c){var e=document.createElement('span');e.textContent=c[1];cols.appendChild(e);});
+  var box=document.getElementById('sbRows');
+  while(box.firstChild)box.removeChild(box.firstChild);
+  rows.forEach(function(r){
+    var row=document.createElement('div');row.className='sb-row';
+    var hex='#'+new THREE.Color(self.teamHex(r.team)).getHexString();
+    var total=document.createElement('div');total.className='sb-total';total.style.color=hex;total.textContent=r.total;row.appendChild(total);
+    var lbl=document.createElement('div');lbl.className='sb-team';lbl.style.color=hex;lbl.textContent=r.team.toUpperCase();row.appendChild(lbl);
+    box.appendChild(row);
+  });
+  document.getElementById('scoreboard').hidden=false;
+};
+SpaceStrategyGame.prototype.hideScoreboard=function(){document.getElementById('scoreboard').hidden=true;};
 //-- POWERS (the Space key). Hermes: cascade. Athena: nova. Demeter: none yet. A power that could do nothing says so and keeps your stars.
 SpaceStrategyGame.prototype.usePower=function(){return this.usePowerForTeam(this.currentTeam);};
 SpaceStrategyGame.prototype.usePowerForTeam=function(team){        // true if the power fired
@@ -753,10 +799,10 @@ SpaceStrategyGame.prototype.spawnCascadeFront=function(fromId,toId,team,depth,ma
   var verts=new Float32Array([0,base+r(.18),r(.12),-base*.6+r(.1),r(.18),-base*.3+r(.1),base*.6+r(.1),r(.18),-base*.3+r(.1),r(.08),-base*.4+r(.1),base*.5+r(.1),r(.08),-base*.35+r(.1),-base*.55+r(.1)]);
   geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
   geo.setIndex([0,1,2,0,2,3,0,3,1,0,1,4,0,4,2,1,3,4,2,4,3]);geo.computeVertexNormals();
-  var coreMat=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:1.0,side:THREE.DoubleSide});
+  var coreMat=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:1.0,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,depthWrite:false});
   var core=new THREE.Mesh(geo,coreMat);
-  var haloGeo=new THREE.PlaneGeometry(1.4,1.4);
-  var haloMat=new THREE.MeshBasicMaterial({map:CIRCLE_TEX,color:0xffffff,transparent:true,depthWrite:false,side:THREE.DoubleSide,opacity:0.28});
+  var haloGeo=new THREE.PlaneGeometry(2.0,2.0);
+  var haloMat=new THREE.MeshBasicMaterial({map:CIRCLE_TEX,color:this.teamHex(team),transparent:true,depthWrite:false,side:THREE.DoubleSide,opacity:0.4,blending:THREE.AdditiveBlending});
   var halo=new THREE.Mesh(haloGeo,haloMat);core.add(halo);core.userData.halo=halo;
   var group=new THREE.Group();group.add(core);group.position.copy(p1);group.renderOrder=5;
   core.rotation.set(Math.random()*Math.PI*2,Math.random()*Math.PI*2,Math.random()*Math.PI*2);
@@ -771,7 +817,7 @@ SpaceStrategyGame.prototype.updateCascade=function(dtMs){
     f.progress+=dtMs/f.travelTime;var t=Math.min(f.progress,1);
     var p1=this.nodes[f.fromId].position,p2=this.nodes[f.toId].position;
     f.mesh.position.lerpVectors(p1,p2,t);
-    if(f.core){f.core.rotation.x+=dtMs*0.003;f.core.rotation.y+=dtMs*0.002;var fadeAlpha=t>0.75?1.0-(t-0.75)/0.25:1.0;f.core.material.opacity=fadeAlpha;var sc=t<0.2?t/0.2:(t>0.8?1.0-(t-0.8)/0.2:1.0);f.mesh.scale.setScalar(0.4+sc*0.8);if(f.core.userData.halo){f.core.userData.halo.quaternion.copy(self._camQuat);f.core.userData.halo.material.opacity=0.20*fadeAlpha;}}
+    if(f.core){f.core.rotation.x+=dtMs*0.003;f.core.rotation.y+=dtMs*0.002;var fadeAlpha=t>0.75?1.0-(t-0.75)/0.25:1.0;f.core.material.opacity=fadeAlpha;var sc=t<0.2?t/0.2:(t>0.8?1.0-(t-0.8)/0.2:1.0);f.mesh.scale.setScalar(0.4+sc*0.8);if(f.core.userData.halo){f.core.userData.halo.quaternion.copy(self._camQuat);f.core.userData.halo.material.opacity=0.42*fadeAlpha;}}
     if(f.progress>=1){
       completed.push(i);var toId=f.toId;
       if(!(toId in this._cascadeVisited)){
@@ -858,6 +904,7 @@ SpaceStrategyGame.prototype.setupControls=function(){
     }
   });
   document.getElementById('launchBtn').addEventListener('click',function(){self.startGame();});
+  document.getElementById('sbClose').addEventListener('click',function(){self.hideScoreboard();});
   var isDragging=false,prev={x:0,y:0};
   this.renderer.domElement.addEventListener('mousedown',function(e){isDragging=true;self._wasDragging=false;prev={x:e.clientX,y:e.clientY};});
   document.addEventListener('mousemove',function(e){
