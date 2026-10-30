@@ -145,8 +145,10 @@ browser suites (smoke, lobby end-to-end).
 moment the promise starts to hold, so the list cannot go stale. It is empty today.
 
 **Honest limits.** These checks prove the listed properties for the games and settings they play; they cannot prove
-that no bug exists. What they cannot see: the game pages of Constellation, GOLAD, Centauri, Geobridge and C4D (their
-rules run in the client or in Godot; only their rooms and, for GOLAD, rules are covered), real-network conditions,
+that no bug exists. What they cannot see: the game pages of Constellation, GOLAD, Centauri and C4D (their
+rules run in the client or in Godot; only their rooms and, for GOLAD, rules are covered; Geobridge's room owns its rules and
+`test/geobridge.mjs` plays whole games against it with bots, and `test/geobridge_client.mjs` runs its React page in browsers when
+`game/geobridge/build` is there - build it with `node tools/geobridge-build.mjs`), real-network conditions,
 and anything a player can do that no scenario tries. When you find a bug, add the case to the suite that would have caught it.
 
 ## Where things live (and the subtree)
