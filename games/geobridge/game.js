@@ -38,6 +38,7 @@ defineGame({
     { key: 'alliancePenaltyAmount',type: 'number', label: 'Alliance Penalty',        default: 5,  min: 0, max: 50  },
     { key: 'bidPenaltyAmount',     type: 'number', label: 'Bid Penalty',             default: 20, min: 0, max: 100, step: 5 },
     { key: 'eclipseEnabled',       type: 'checkbox', label: 'Eclipse Enabled',       default: true },
+    { key: 'botSeats',             type: 'number', label: 'Bot Seats',               sublabel: 'Seats a bot plays', default: 0, min: 0, max: 2 },
   ],
   botContext: null,
 
@@ -45,6 +46,7 @@ defineGame({
   filterBy: ['sessionCode'],            // matchmaking only pairs players with the same session code
   routes: [
     { use: '/geobridge', dir: 'geobridge/build' },
+    { get: '/geobridge/values.json', file: 'games/geobridge/values.json' },    // the numbers the room decides hands by; the client shows the same ones
     { get: '/geobridge/*', file: 'geobridge/build/index.html' },
   ],
   shell: { label: 'Geobridge', page: null, order: 4 },     // no lobby page yet: the shell falls back to Constellation's
