@@ -455,7 +455,7 @@ addEventListener('hashchange', () => { if (location.hash.startsWith('#map=')) fr
 (function () {
   const overlay = $('libOverlay');
   let mounted = false;
-  if (window.C3D_LIBRARY) $('libbtn').textContent = `library (${window.C3D_LIBRARY.catalogue.entries.length})`;
+  if (window.C3D_LIBRARY) $('libbtn').textContent = `library (${Gallery.groupEntries(window.C3D_LIBRARY.catalogue.entries).length})`;
   function openLib() {
     overlay.hidden = false;
     if (mounted) return;

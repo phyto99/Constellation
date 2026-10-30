@@ -48,9 +48,12 @@ const $ = id => document.getElementById(id);
 const add = (parent, tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; parent.appendChild(e); return e; };
 
 Gallery.data().then(lib => {
-  const c = lib.catalogue, models = new Set(c.entries.filter(e => e.model.provider !== 'generated').map(e => e.model.id)).size;
-  const generated = c.entries.filter(e => e.model.provider === 'generated').length, nFeatured = c.entries.filter(Gallery.featured).length;
-  $('summary').textContent = `${c.entries.length} maps (${nFeatured} featured): ${c.entries.length - generated} from ${models} free 3D models, ${generated} generated shapes. ${c.rejected.length} models were turned away (listed below with the reason).`;
+  const c = lib.catalogue, groups = Gallery.groupEntries(c.entries);
+  const models = groups.filter(g => g.kind === 'model').length, generated = groups.filter(g => g.kind === 'generated').length;
+  const nFeatured = groups.filter(g => Gallery.featured(g.entry)).length;
+  // a map that makes both a surface and a volume version is one card below, so this count (and the dropdown's) is
+  // groups, not files; "map files" says where the larger number (one per file in library/maps/) went.
+  $('summary').textContent = `${groups.length} maps (${nFeatured} featured): ${models} free 3D models (several have both a surface and a volume version to pick from), ${generated} generated shapes (a few seeds each) - ${c.entries.length} map files in all. ${c.rejected.length} models were turned away (listed below with the reason).`;
   $('key').hidden = false;
   Gallery.mount($('gallery'), { library: lib, actions: e => [
     { label: 'play', href: 'play.html?map=' + encodeURIComponent('lib:' + e.id) },

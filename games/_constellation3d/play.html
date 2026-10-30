@@ -925,8 +925,14 @@ SpaceStrategyGame.prototype.animate=function(){
   var self=this; requestAnimationFrame(function(){self.animate();});
   var now=Date.now(),dtMs=this._lastTime?Math.min(now-this._lastTime,100):16; this._lastTime=now;
   var ship=this.spaceships[this.currentTeam],shipVisible=ship&&ship.visible;
+  // c3d: cameraTarget eases toward the ship EVERY frame, moving or not (only the rate changes) - not just while it
+  // moves. The old rule (chase it while moving, then freeze dead still the instant it stops) left the target
+  // trailing a little behind on a long trip; once the ship arrived that gap just sat there with nothing closing
+  // it, so the next thing that nudged tracking back on (switching which team's ship you're viewing, say) had to
+  // cover that leftover distance all at once, which read as a jerk. Always easing removes the on/off edge: there
+  // is nothing left to "catch up" by the time anything else asks to look here.
   if(this._cameraSnapTo){var distToSnap=this.cameraTarget.distanceTo(this._cameraSnapTo);if(distToSnap<1.5){this._cameraSnapTo=null;}else{this.cameraTarget.lerp(this._cameraSnapTo,0.18);}}
-  else if(shipVisible&&ship.userData.moving){this.cameraTarget.lerp(ship.position,0.08);}
+  else if(shipVisible){this.cameraTarget.lerp(ship.position,ship.userData.moving?0.08:0.05);}
   this.camera.position.lerp(this.cameraTarget.clone().add(this.cameraOffset),0.12);
   this.camera.lookAt(this.cameraTarget);
   var time=now*0.001; this._camQuat.copy(this.camera.quaternion);
