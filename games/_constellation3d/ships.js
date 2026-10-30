@@ -1,47 +1,83 @@
 // Constellation 3D ship classes. ONE FILE, TWO PLACES: the game page loads it with a <script> tag, tests and (later)
 // the server require it. No DOM, no random.
 //
-// A class is a row in the table below. It changes exactly FOUR numbers the game already has, by a multiplier (1 = unchanged):
-//   speed      how fast the ship flies along an edge
-//   claim      how long it takes to claim a free node or to steal one (shorter is better)
-//   reinforce  how long one reinforcement takes (shorter is better)
-//   stars      how many stars one star cluster is worth
-// Each class gets ONE strength and ONE cost, and the cost is never on the same number as another class's cost, so no
-// class is best everywhere. The card text a player reads is made from these numbers by describe(), so it cannot say
-// something the game does not do.
+// A ship has three speeds, called lanes:
+//   claim   how fast it claims a free node
+//   steal   how fast it steals an enemy node
+//   move    how fast it flies between nodes
+// Before launch a player spends POINTS (4) on the lanes; each point makes its lane 25% faster, so 4 points on one lane
+// is exactly 2x. A CLASS is two things: where its points go by default, and its POWER (the Space key).
+//   Hermes   claim x2   cascade
+//   Athena   steal x2   nova
+//   Demeter  move  x2   (no power designed yet)
+// Players may move the points anywhere, so the class you pick is mostly the power you want; the lanes are yours to tune.
 //
-// ASSERTED, not measured against play: the multipliers are a first guess. Refutation: if one class wins most games in
-// real play, or nobody ever picks one, change its row; nothing else needs to move.
+// ASSERTED, not measured against play: 4 points of +25% and the power numbers are first guesses (the user said "probably
+// exactly 2x" for a class's own lane). Refutation: if one lane choice wins most games, change PIPS / PIP_BONUS here.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.Ships = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
 'use strict';
+const PIPS = 4, PIP_BONUS = 0.25;
+const LANES = ['claim', 'steal', 'move'];
+const LANE_WORDS = { claim: 'Claim', steal: 'Steal', move: 'Move' };
 const ORDER = ['hermes', 'athena', 'demeter'];
-const LEVERS = ['speed', 'claim', 'reinforce', 'stars'];
 const CLASSES = {
-  hermes:  { label: 'Hermes',  epithet: 'the messenger',  speed: 1.4, claim: 1,    reinforce: 1.5, stars: 1, look: [0.7, 0.7, 1.5] },    // a long, thin dart
-  athena:  { label: 'Athena',  epithet: 'the strategist', speed: 0.8, claim: 0.65, reinforce: 1,   stars: 1, look: [1.35, 1, 1] },      // a broad shield
-  demeter: { label: 'Demeter', epithet: 'the harvester',  speed: 1,   claim: 1.35, reinforce: 1,   stars: 2, look: [1.15, 1.25, 1] },   // a deep hull
+  hermes:  { label: 'Hermes',  epithet: 'the messenger',  lane: 'claim', power: 'cascade', look: [0.7, 0.7, 1.5] },    // a long, thin dart
+  athena:  { label: 'Athena',  epithet: 'the strategist', lane: 'steal', power: 'nova',    look: [1.35, 1, 1] },      // a broad shield
+  demeter: { label: 'Demeter', epithet: 'the harvester',  lane: 'move',  power: null,      look: [1.15, 1.25, 1] },   // a deep hull
 };
-// For each lever: is a bigger number better for the player, and how to word it.
-const WORDS = {
-  speed:     { up: true,  text: v => `Ship speed ${sign(v)}${pct(v)}%` },
-  claim:     { up: false, text: v => `Claim and steal time ${sign(v)}${pct(v)}%` },
-  reinforce: { up: false, text: v => `Reinforce time ${sign(v)}${pct(v)}%` },
-  stars:     { up: true,  text: v => `Star yield ×${v}` },
+// The powers. cascade: claims free nodes outward from your territory, `depth` links deep. nova: explodes every star
+// within a radius of your ship; the radius is radiusBase plus radiusPerPip for each point you put in Steal.
+const POWERS = {
+  cascade: { label: 'Cascade', cost: 2, depth: 2 },
+  nova:    { label: 'Nova',    cost: 2, radiusBase: 50, radiusPerPip: 25 },
 };
-function pct(v) { return Math.round(Math.abs(v - 1) * 100); }
-function sign(v) { return v > 1 ? '+' : '−'; }
 
 const isClass = key => typeof key === 'string' && Object.prototype.hasOwnProperty.call(CLASSES, key);
-// The multiplier for a lever; 1 for no class (a team that has not chosen) or an unknown lever.
-function lever(key, name) { return isClass(key) && LEVERS.includes(name) ? CLASSES[key][name] : 1; }
-// What a card says: [{ good, text }], the strengths first. One line per lever that is not 1.
-function describe(key) {
-  if (!isClass(key)) return [];
-  const out = LEVERS.filter(l => CLASSES[key][l] !== 1).map(l => ({ good: WORDS[l].up === (CLASSES[key][l] > 1), text: WORDS[l].text(CLASSES[key][l]) }));
-  return out.sort((a, b) => (b.good ? 1 : 0) - (a.good ? 1 : 0));
+const emptyAlloc = () => ({ claim: 0, steal: 0, move: 0 });
+// Where a class's points go by default: all of them on its own lane.
+function defaultAlloc(key) {
+  const a = emptyAlloc();
+  if (isClass(key)) a[CLASSES[key].lane] = PIPS;
+  return a;
 }
-return { ORDER, LEVERS, CLASSES, isClass, lever, describe };
+// Whole points, none negative, no more than PIPS in all.
+function validAlloc(a) {
+  return !!a && typeof a === 'object' && LANES.every(l => Number.isInteger(a[l]) && a[l] >= 0) && LANES.reduce((s, l) => s + a[l], 0) <= PIPS;
+}
+// "2,1,1" -> { claim: 2, steal: 1, move: 1 }, or null if it is not a valid spending.
+function parseAlloc(text) {
+  const parts = String(text || '').split(',').map(s => s.trim());
+  if (parts.length !== LANES.length || parts.some(s => !/^\d+$/.test(s))) return null;
+  const a = {};
+  LANES.forEach((l, i) => { a[l] = +parts[i]; });
+  return validAlloc(a) ? a : null;
+}
+const spent = a => LANES.reduce((s, l) => s + (a && a[l] > 0 ? a[l] : 0), 0);
+// How many times faster a lane is: 1 with no points, 2 with all four.
+const rate = (a, lane) => 1 + PIP_BONUS * (a && LANES.includes(lane) && a[lane] > 0 ? a[lane] : 0);
+const powerOf = key => isClass(key) ? CLASSES[key].power : null;
+const novaRadius = a => POWERS.nova.radiusBase + POWERS.nova.radiusPerPip * (a && a.steal > 0 ? a.steal : 0);
+const times = v => '×' + (Math.round(v * 100) / 100);
+
+// What a card or the Team panel says: one line per lane that has points, then the power. Made from the numbers.
+function describe(key, alloc) {
+  if (!isClass(key)) return [];
+  const a = alloc || defaultAlloc(key), out = [];
+  LANES.forEach(l => { if (a[l] > 0) out.push({ lane: l, text: `${LANE_WORDS[l]} ${times(rate(a, l))}` }); });
+  const p = powerOf(key);
+  out.push({ power: p, text: !p ? 'Space: no power yet'
+    : p === 'cascade' ? `Space: Cascade (${POWERS.cascade.cost} stars)`
+    : `Space: Nova (${POWERS.nova.cost} stars)` });
+  return out;
+}
+// The one-line meaning of a power, for a tooltip or the Team panel.
+function powerText(p, alloc) {
+  if (p === 'cascade') return `claims free nodes out from your territory, ${POWERS.cascade.depth} links deep`;
+  if (p === 'nova') return `explodes every star within ${novaRadius(alloc || emptyAlloc())} of your ship (more with Steal points)`;
+  return 'nothing yet';
+}
+return { PIPS, PIP_BONUS, LANES, LANE_WORDS, ORDER, CLASSES, POWERS, isClass, emptyAlloc, defaultAlloc, validAlloc, parseAlloc, spent, rate, powerOf, novaRadius, describe, powerText };
 });

@@ -54,6 +54,15 @@ body:not(.placement-phase) #shipPicker { display: none; }
 .shipEpithet { font-size: 10px; color: rgba(255,255,255,0.38); margin-bottom: 8px; }
 .shipFx { font-size: 11px; line-height: 1.7; color: rgba(255,255,255,0.7); }
 .shipFx.cost { color: rgba(255,255,255,0.38); }
+#allocBox { margin-top: 12px; border-top: 1px solid rgba(255,255,255,0.12); padding-top: 12px; }
+#allocBox .allocHead { font-size: 10px; color: rgba(255,255,255,0.38); margin-bottom: 8px; }
+.allocRow { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; font-size: 11px; color: rgba(255,255,255,0.7); }
+.allocRow .lane { width: 52px; }
+.allocRow button, #allocReset { background: #000; color: rgba(255,255,255,0.8); border: 1px solid rgba(255,255,255,0.28); width: 24px; height: 22px; font-size: 13px; line-height: 1; cursor: pointer; }
+.allocRow button:disabled { color: rgba(255,255,255,0.2); border-color: rgba(255,255,255,0.1); cursor: default; }
+.allocRow .pips { letter-spacing: 3px; width: 70px; text-align: center; color: #fff; }
+.allocRow .rate { width: 36px; text-align: right; color: rgba(255,255,255,0.55); }
+#allocReset { width: auto; padding: 0 10px; margin-top: 4px; font-size: 10px; }
 #shipInfo { margin-bottom: 12px; font-size: 11px; line-height: 1.7; color: rgba(255,255,255,0.7); }
 #shipInfo .shipName { font-size: 11px; }
 #mapsBtn, #mapGalleryClose { background: transparent; color: rgba(255,255,255,0.7); border: 1px solid rgba(255,255,255,0.22); padding: 7px 16px; font-size: 10px; font-weight: 600; letter-spacing: 2.5px; text-transform: uppercase; cursor: pointer; white-space: nowrap; }
@@ -81,6 +90,7 @@ body:not(.placement-phase) #shipPicker { display: none; }
 <div id="shipPicker">
   <div class="panel-label" id="shipPickerLabel">Choose your ship</div>
   <div id="shipCards"></div>
+  <div id="allocBox"></div>
 </div>
 <div class="panel" id="panelSettings">
   <div class="panel-label">Settings</div>
@@ -106,7 +116,7 @@ body:not(.placement-phase) #shipPicker { display: none; }
   <div class="controls">
     <div><b>Click</b> &mdash; move ship</div>
     <div><b>Stay</b> on node to claim/reinforce</div>
-    <div><b>Space</b> &mdash; cascade (2&starf;)</div>
+    <div id="powerLine"><b>Space</b> &mdash; choose a ship</div>
     <div><b>Drag</b> orbit &nbsp;&middot;&nbsp; <b>Wheel</b> zoom</div>
   </div>
 </div>
@@ -268,7 +278,7 @@ function SpaceStrategyGame(map,opts){
   var ext=0; map.pos.forEach(function(p){ext=Math.max(ext,Math.abs(p[0]),Math.abs(p[1]),Math.abs(p[2]));});
   this.cameraOffset=new THREE.Vector3(0,0.55,1).setLength(Math.max(120,ext*2.2)); this.cameraTarget=new THREE.Vector3();     // c3d: frame the whole map
   this._wasDragging=false; this._camQuat=new THREE.Quaternion(); this._cameraSnapTo=null;
-  this._aiTimers={}; this._hqsPlaced={}; this.ships={cyan:null,magenta:null,lime:null}; this.opts=opts||{};
+  this._aiTimers={}; this._hqsPlaced={}; this.ships={cyan:null,magenta:null,lime:null}; this.alloc={cyan:Ships.emptyAlloc(),magenta:Ships.emptyAlloc(),lime:Ships.emptyAlloc()}; this._novas=[]; this.opts=opts||{};
   this.init(); this.createNetwork(map); this.createSpaceships(); this.createTeamRings(); this.setupControls(); this.showMapInfo(); this.setupShips(); this.presetHQs(map); this.animate();
 }
 SpaceStrategyGame.prototype.init=function(){
@@ -336,16 +346,23 @@ SpaceStrategyGame.prototype.makeClusterMesh=function(pos){
   var offsets=[]; for(var i=0;i<6;i++)offsets.push(Math.random()*Math.PI*2);
   return{mesh:m,geo:geo,offsets:offsets};
 };
-// c3d: SHIP CLASSES (ships.js). You choose one before launch; the other teams get a random one unless the address names them.
-// A class changes four numbers only: ship speed, claim/steal time, reinforce time, star yield. fx() is the multiplier
-// (1 for a team with no class yet).
-SpaceStrategyGame.prototype.fx=function(team,lever){return Ships.lever(this.ships[team],lever);};
+// c3d: SHIP CLASSES (ships.js). A ship has three speeds (lanes): Claim, Steal, Move. Before launch you spend 4 points on
+// them, each +25% (all 4 on one lane = x2); a class is where its points go by default plus its power (the Space key).
+// You choose a class and your points; the other teams get a random class and its default points unless the address says.
+SpaceStrategyGame.prototype.rate=function(team,lane){return Ships.rate(this.alloc[team],lane);};
 SpaceStrategyGame.prototype.setShipClass=function(team,key){
   if(!Ships.isClass(key))return;
   this.ships[team]=key;
+  this.alloc[team]=Ships.defaultAlloc(key);                      // choosing a class puts its points where it likes them
   var look=Ships.CLASSES[key].look,ship=this.spaceships[team];
   if(ship)ship.scale.set(look[0],look[1],look[2]);               // each class has its own silhouette on the board
   this.refreshShipUI();
+};
+SpaceStrategyGame.prototype.setAlloc=function(team,alloc){
+  if(!this.ships[team]||!Ships.validAlloc(alloc))return false;
+  this.alloc[team]=Object.assign(Ships.emptyAlloc(),alloc);
+  this.refreshShipUI();
+  return true;
 };
 SpaceStrategyGame.prototype.setupShips=function(){
   var self=this,cards=document.getElementById('shipCards'),named=(this.opts&&this.opts.ships)||[];
@@ -354,7 +371,7 @@ SpaceStrategyGame.prototype.setupShips=function(){
     card.className='shipCard'; card.dataset.ship=key;
     var n=document.createElement('div'); n.className='shipName'; n.textContent=c.label; card.appendChild(n);
     var e=document.createElement('div'); e.className='shipEpithet'; e.textContent=c.epithet; card.appendChild(e);
-    Ships.describe(key).forEach(function(f){var d=document.createElement('div');d.className='shipFx'+(f.good?'':' cost');d.textContent=(f.good?'+ ':'− ')+f.text;card.appendChild(d);});
+    Ships.describe(key).forEach(function(f){var d=document.createElement('div');d.className='shipFx';d.textContent=(f.lane?'+ ':'')+f.text;if(f.power!==undefined)d.title=Ships.powerText(f.power,Ships.defaultAlloc(key));card.appendChild(d);});
     card.addEventListener('click',function(){if(self.gamePhase==='placement')self.setShipClass(self.currentTeam,key);});
     cards.appendChild(card);
   });
@@ -362,16 +379,39 @@ SpaceStrategyGame.prototype.setupShips=function(){
     if(Ships.isClass(named[i]))self.setShipClass(team,named[i]);
     else if(team!==self.currentTeam)self.setShipClass(team,Ships.ORDER[Math.floor(Math.random()*Ships.ORDER.length)]);
   });
+  if(this.ships.cyan&&this.opts&&this.opts.pips)this.setAlloc('cyan',this.opts.pips);
   this.refreshShipUI();
 };
 SpaceStrategyGame.prototype.refreshShipUI=function(){
-  var key=this.ships[this.currentTeam];
+  var self=this,team=this.currentTeam,key=this.ships[team],alloc=this.alloc[team];
   document.querySelectorAll('.shipCard').forEach(function(c){c.classList.toggle('active',c.dataset.ship===key);});
   var info=document.getElementById('shipInfo');
   while(info.firstChild)info.removeChild(info.firstChild);
   if(key){
     var n=document.createElement('div');n.className='shipName';n.textContent='Ship — '+Ships.CLASSES[key].label;info.appendChild(n);
-    Ships.describe(key).forEach(function(f){var d=document.createElement('div');d.textContent=(f.good?'+ ':'− ')+f.text;info.appendChild(d);});
+    Ships.describe(key,alloc).forEach(function(f){var d=document.createElement('div');d.textContent=(f.lane?'+ ':'')+f.text;if(f.power!==undefined)d.title=Ships.powerText(f.power,alloc);info.appendChild(d);});
+  }
+  var pl=document.getElementById('powerLine'),pw=Ships.powerOf(key);
+  pl.innerHTML=key?'<b>Space</b> &mdash; '+(pw?Ships.POWERS[pw].label.toLowerCase()+' ('+Ships.POWERS[pw].cost+'&starf;)':'no power yet'):'<b>Space</b> &mdash; choose a ship';
+  // the points: only while you are still choosing
+  var box=document.getElementById('allocBox');
+  while(box.firstChild)box.removeChild(box.firstChild);
+  if(key&&this.gamePhase==='placement'){
+    var left=Ships.PIPS-Ships.spent(alloc),head=document.createElement('div');head.className='allocHead';
+    head.textContent='Spend '+Ships.PIPS+' points (each +25%): '+left+' left';box.appendChild(head);
+    Ships.LANES.forEach(function(lane){
+      var row=document.createElement('div');row.className='allocRow';row.dataset.lane=lane;
+      var l=document.createElement('span');l.className='lane';l.textContent=Ships.LANE_WORDS[lane];row.appendChild(l);
+      var minus=document.createElement('button');minus.type='button';minus.textContent='−';minus.setAttribute('aria-label','one point less on '+lane);minus.disabled=alloc[lane]<=0;
+      minus.addEventListener('click',function(){var a=Object.assign({},alloc);a[lane]--;self.setAlloc(team,a);});row.appendChild(minus);
+      var pips=document.createElement('span');pips.className='pips';pips.textContent=new Array(alloc[lane]+1).join('■')+new Array(Ships.PIPS-alloc[lane]+1).join('□');row.appendChild(pips);
+      var plus=document.createElement('button');plus.type='button';plus.textContent='+';plus.setAttribute('aria-label','one point more on '+lane);plus.disabled=left<=0;
+      plus.addEventListener('click',function(){var a=Object.assign({},alloc);a[lane]++;self.setAlloc(team,a);});row.appendChild(plus);
+      var r=document.createElement('span');r.className='rate';r.textContent='×'+(Math.round(Ships.rate(alloc,lane)*100)/100);row.appendChild(r);
+      box.appendChild(row);
+    });
+    var reset=document.createElement('button');reset.type='button';reset.id='allocReset';reset.textContent='class default';
+    reset.addEventListener('click',function(){self.setAlloc(team,Ships.defaultAlloc(key));});box.appendChild(reset);
   }
   var btn=document.getElementById('launchBtn');
   btn.disabled=!key; btn.innerHTML=key?'LAUNCH GAME &rarr;':'CHOOSE A SHIP';
@@ -465,7 +505,7 @@ SpaceStrategyGame.prototype.collectClusterAtNode=function(nodeId,team){
   var node=this.nodes[nodeId];if(!node.userData.isCluster)return false;
   node.userData.isCluster=false;var cm=this.clusterMeshes[nodeId];
   if(cm){this.scene.remove(cm);this.clusterMeshes[nodeId]=null;this.clusterGeos[nodeId]=null;this.clusterOffsets[nodeId]=null;}
-  if(team){this.teamStars[team]=(this.teamStars[team]||0)+this.fx(team,'stars');if(team===this.currentTeam){document.getElementById('collectedCount').textContent=this.teamStars[team];this.showHint(this.fx(team,'stars')>1?'★ Star collected! (+'+this.fx(team,'stars')+')':'★ Star collected!');}}
+  if(team){this.teamStars[team]=(this.teamStars[team]||0)+1;if(team===this.currentTeam){document.getElementById('collectedCount').textContent=this.teamStars[team];this.showHint('★ Star collected!');}}
   return true;
 };
 SpaceStrategyGame.prototype.cancelTeamActivity=function(team,nodeId){this._teamRings[team].cancel();if(nodeId!==undefined)this._reinforceGen[nodeId]=(this._reinforceGen[nodeId]||0)+1;};
@@ -478,7 +518,7 @@ SpaceStrategyGame.prototype.onShipArrived=function(ship){
   if(!state){
     var gen=++this._reinforceGen[id];
     var ring=this._teamRings[team];
-    ring.play(id,ship,this.claimDuration*this.fx(team,'claim')).then(function(res){
+    ring.play(id,ship,this.claimDuration/this.rate(team,'claim')).then(function(res){
       if(!res.completed)return; if(self._reinforceGen[id]!==gen)return;
       if(ship.userData.currentNode!==id||ship.userData.moving)return;
       self.finalizeClaim(node,team); self.startReinforceCycle(ship,id,team);
@@ -495,7 +535,7 @@ SpaceStrategyGame.prototype.startReinforceCycle=function(ship,id,team){
   if(ship.userData.currentNode!==id||ship.userData.moving)return;
   if(this.nodeStates[id]!==team)return; if(this.nodes[id].userData.isHQ)return;
   var gen=++this._reinforceGen[id];
-  this._teamRings[team].play(id,ship,REINFORCE_DUR*this.fx(team,'reinforce')).then(function(res){
+  this._teamRings[team].play(id,ship,REINFORCE_DUR).then(function(res){
     if(!res.completed)return; if(self._reinforceGen[id]!==gen)return;
     if(ship.userData.currentNode!==id||ship.userData.moving)return;
     if(self.nodeStates[id]!==team)return;
@@ -510,7 +550,7 @@ SpaceStrategyGame.prototype.startStealCycle=function(ship,id,team){
   if(this.nodeStates[id]===team||this.nodeStates[id]===null)return;
   if(this.nodes[id].userData.isHQ)return;
   var gen=++this._reinforceGen[id];
-  this._teamRings[team].play(id,ship,this.claimDuration*this.fx(team,'claim')).then(function(res){
+  this._teamRings[team].play(id,ship,this.claimDuration/this.rate(team,'steal')).then(function(res){
     if(!res.completed)return; if(self._reinforceGen[id]!==gen)return;
     if(ship.userData.currentNode!==id||ship.userData.moving)return;
     if(self.nodeStates[id]===team||self.nodeStates[id]===null)return;
@@ -587,7 +627,7 @@ SpaceStrategyGame.prototype.moveAlongPath=function(ship){
   var target=nextNode.position.clone();target.y+=3;
   var start=ship.position.clone(),dist=start.distanceTo(target);
   var speedMult=this.getEdgeSpeedMult(ship.userData.currentNode,nextId,ship.userData.team);
-  var dur=dist/(SHIP_SPEED*speedMult*this.fx(ship.userData.team,'speed'))*1000;     // c3d: ship class
+  var dur=dist/(SHIP_SPEED*speedMult*this.rate(ship.userData.team,'move'))*1000;     // c3d: the Move lane
   var t0=null; ship.lookAt(target);
   // FIX: capture cancel token — if a new move command fires, token changes and this leg aborts
   var cancelId=ship.userData.moveCancelId;
@@ -628,12 +668,36 @@ SpaceStrategyGame.prototype.teleportShip=function(ship,targetId){
   flash();
 };
 
-//-- CASCADE
-SpaceStrategyGame.prototype.useCascade=function(){this.useCascadeForTeam(this.currentTeam);};
+//-- POWERS (the Space key). Hermes: cascade. Athena: nova. Demeter: none yet. A power that could do nothing says so and keeps your stars.
+SpaceStrategyGame.prototype.usePower=function(){return this.usePowerForTeam(this.currentTeam);};
+SpaceStrategyGame.prototype.usePowerForTeam=function(team){        // true if the power fired
+  var p=Ships.powerOf(this.ships[team]);
+  if(p==='cascade')return this.useCascadeForTeam(team);
+  if(p==='nova')return this.useNovaForTeam(team);
+  if(team===this.currentTeam)this.showHint((Ships.CLASSES[this.ships[team]]||{label:'This ship'}).label+' has no power yet');
+  return false;
+};
+// What a cascade would claim from here: free nodes within `depth` links of the team's territory, and how many hold a star.
+SpaceStrategyGame.prototype.cascadeReach=function(team){
+  var depth=Ships.POWERS.cascade.depth,seen={},frontier=[],nodes=0,stars=0,k,self=this;
+  for(k in this.nodeStates)if(this.nodeStates[k]===team){seen[+k]=true;frontier.push(+k);}
+  for(var d=1;d<=depth;d++){
+    var next=[];
+    frontier.forEach(function(u){self.nodes[u].userData.connectedNodes.forEach(function(nb){
+      if(seen[nb]||self.nodeStates[nb]||self.nodes[nb].userData.isHQ)return;
+      seen[nb]=true;next.push(nb);nodes++;if(self.nodes[nb].userData.isCluster)stars++;
+    });});
+    frontier=next;
+  }
+  return{nodes:nodes,stars:stars};
+};
+SpaceStrategyGame.prototype.useCascade=function(){return this.useCascadeForTeam(this.currentTeam);};
 SpaceStrategyGame.prototype.useCascadeForTeam=function(team){
-  var CASCADE_DEPTH=2,stars=this.teamStars[team]||0;
-  if(stars<2){if(team===this.currentTeam)this.showHint('Need 2 \u2605 for cascade');return;}
-  this.teamStars[team]-=2; if(team===this.currentTeam)document.getElementById('collectedCount').textContent=this.teamStars[team];
+  var P=Ships.POWERS.cascade,CASCADE_DEPTH=P.depth,stars=this.teamStars[team]||0,mine=team===this.currentTeam;
+  if(stars<P.cost){if(mine)this.showHint('Need '+P.cost+' ★ for cascade');return false;}
+  var reach=this.cascadeReach(team);
+  if(!reach.nodes){if(mine)this.showHint('Cascade has nowhere to go: no free node within '+CASCADE_DEPTH+' links of your nodes. Stars kept.');return false;}
+  this.teamStars[team]-=P.cost; if(mine)document.getElementById('collectedCount').textContent=this.teamStars[team];
   var visited={};
   for(var k in this.nodeStates)if(this.nodeStates[k]===team)visited[+k]=0;
   this._cascadeVisited=visited;this._cascadeTeam=team;
@@ -648,7 +712,37 @@ SpaceStrategyGame.prototype.useCascadeForTeam=function(team){
       }
     }
   }
-  if(team===this.currentTeam)this.showHint('\u26a1 Cascade!');
+  if(mine)this.showHint('⚡ Cascade: up to '+reach.nodes+' node'+(reach.nodes===1?'':'s')+', '+reach.stars+' with a star');
+  return true;
+};
+// Nova: a blast around your ship. Every star within the radius explodes (you collect it). The radius grows with the points in Steal.
+SpaceStrategyGame.prototype.novaTargets=function(team){
+  var ship=this.spaceships[team],R=Ships.novaRadius(this.alloc[team]),hit=[];
+  if(!ship||!ship.visible||ship.userData.currentNode<0)return{radius:R,ids:hit};
+  for(var i=0;i<this.nodes.length;i++)if(this.nodes[i].userData.isCluster&&this.nodes[i].position.distanceTo(ship.position)<=R)hit.push(i);
+  return{radius:R,ids:hit};
+};
+SpaceStrategyGame.prototype.useNovaForTeam=function(team){
+  var P=Ships.POWERS.nova,mine=team===this.currentTeam;
+  if((this.teamStars[team]||0)<P.cost){if(mine)this.showHint('Need '+P.cost+' ★ for nova');return false;}
+  var t=this.novaTargets(team);
+  if(!t.ids.length){if(mine)this.showHint('No star within '+Math.round(t.radius)+' of your ship: nova would be wasted. Stars kept.');return false;}
+  this.teamStars[team]-=P.cost;
+  var self=this;
+  t.ids.forEach(function(id){self.collectClusterAtNode(id,team);});
+  if(mine){document.getElementById('collectedCount').textContent=this.teamStars[team];this.showHint('✶ Nova: '+t.ids.length+' star'+(t.ids.length===1?'':'s')+' exploded');}
+  var ship=this.spaceships[team];
+  var ring=new THREE.Mesh(new THREE.SphereGeometry(1,28,18),new THREE.MeshBasicMaterial({color:this.teamHex(team),transparent:true,opacity:0.5,wireframe:true,depthWrite:false}));
+  ring.position.copy(ship.position);this.scene.add(ring);
+  this._novas.push({mesh:ring,radius:t.radius,age:0});
+  return true;
+};
+SpaceStrategyGame.prototype.updateNovas=function(dtMs){
+  for(var i=this._novas.length-1;i>=0;i--){
+    var n=this._novas[i];n.age+=dtMs;var p=Math.min(n.age/900,1);
+    n.mesh.scale.setScalar(Math.max(n.radius*p,0.01));n.mesh.material.opacity=0.5*(1-p);
+    if(p>=1){this.scene.remove(n.mesh);this._novas.splice(i,1);}
+  }
 };
 SpaceStrategyGame.prototype.spawnCascadeFront=function(fromId,toId,team,depth,maxDepth){
   depth=depth||1;maxDepth=maxDepth||2;
@@ -717,7 +811,7 @@ SpaceStrategyGame.prototype.initAI=function(){var self=this;['magenta','lime'].f
 SpaceStrategyGame.prototype.scheduleAI=function(team){var self=this;if(this.gamePhase!=='playing')return;var delay=2200+Math.random()*2400;this._aiTimers[team]=setTimeout(function(){self.runAITick(team);self.scheduleAI(team);},delay);};
 SpaceStrategyGame.prototype.runAITick=function(team){
   if(this.gamePhase!=='playing')return;var ship=this.spaceships[team];if(!ship)return;if(ship.userData.moving)return;
-  var stars=this.teamStars[team]||0;if(stars>=2&&Math.random()<0.28){this.useCascadeForTeam(team);return;}
+  var stars=this.teamStars[team]||0;if(stars>=2&&Math.random()<0.28&&this.usePowerForTeam(team))return;
   var curId=ship.userData.currentNode;if(curId<0)return;
   var curPos=this.nodes[curId].position,best=null,bestScore=-Infinity;
   for(var i=0;i<this.nodes.length;i++){
@@ -742,7 +836,7 @@ SpaceStrategyGame.prototype.setupControls=function(){
   document.getElementById('reinforceSlider').addEventListener('input',function(e){self.maxReinf=+e.target.value;document.getElementById('reinforceVal').textContent=e.target.value;});
   document.getElementById('cascadeDistSlider').addEventListener('input',function(e){self.cascadeMaxDist=+e.target.value;document.getElementById('cascadeDistVal').textContent=e.target.value;});
   document.getElementById('claimSlider').addEventListener('input',function(e){self.claimDuration=+e.target.value;document.getElementById('claimVal').textContent=e.target.value;});
-  document.addEventListener('keydown',function(e){if(e.code==='Space'&&self.gamePhase==='playing'){e.preventDefault();self.useCascade();}});
+  document.addEventListener('keydown',function(e){if(e.code==='Space'&&self.gamePhase==='playing'){e.preventDefault();self.usePower();}});
   this.renderer.domElement.addEventListener('click',function(e){
     if(self._wasDragging)return;
     self.mouse.x=(e.clientX/innerWidth)*2-1;self.mouse.y=-(e.clientY/innerHeight)*2+1;
@@ -805,6 +899,7 @@ SpaceStrategyGame.prototype.animate=function(){
   var self2=this;
   ['cyan','magenta','lime'].forEach(function(team){var ring=self2._teamRings[team];if(ring&&ring.activeNodeId!==null)ring.update(self2.nodes);});
   this.updateCascade(dtMs);
+  this.updateNovas(dtMs);
   this.renderer.render(this.scene,this.camera);
 };
 
@@ -813,6 +908,7 @@ SpaceStrategyGame.prototype.animate=function(){
 //   #map=<a whole map packed by the mapmaker>                         (what the mapmaker's "play" button sends)
 //   &seed= &nodes= &fill=surface|volume   how to make a map from a model        &place=1   place your own HQ
 //   &ships=hermes,athena,demeter   ship class for cyan, magenta, lime (a team left out: random; cyan left out: you choose)
+//   &pips=2,1,1   your 4 points as claim,steal,move (needs your ship named too); without it your class's default (all 4 on its lane)
 //   lib:<id>  (as the map) a map from the library, which is bundled in library/library.js so this works from a file too
 //   nothing: a random featured map from the library (a random cloud if there is no library)
 var game;
@@ -831,7 +927,7 @@ window.addEventListener('load',function(){
     if(place)C.setHQs(map,[]);
     else if(map.hq.filter(function(v){return v!=null;}).length<3)C.setHQs(map,C.suggestHQ(map,3));
     document.getElementById('placementInstruction').innerHTML='Click any node to place your <b style="color:cyan">CYAN</b> HQ';
-    game=new SpaceStrategyGame(map,{ships:(q.get('ships')||'').toLowerCase().split(',')});
+    game=new SpaceStrategyGame(map,{ships:(q.get('ships')||'').toLowerCase().split(','),pips:Ships.parseAlloc(q.get('pips'))});
   });
 });
 window.addEventListener('hashchange',function(){location.reload();});     // a new packed map pasted into the same tab
