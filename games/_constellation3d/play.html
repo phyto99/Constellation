@@ -113,10 +113,12 @@ body:not(.placement-phase) #shipPicker { display: none; }
   <div class="setting-row"><span class="setting-name">Max Reinforce</span><div class="setting-right"><input type="range" id="reinforceSlider" min="1" max="8" value="4"><span class="setting-val" id="reinforceVal">4</span></div></div>
   <div class="setting-row"><span class="setting-name">Cascade Distance</span><div class="setting-right"><input type="range" id="cascadeDistSlider" min="1" max="20" value="2"><span class="setting-val" id="cascadeDistVal">2</span></div></div>
   <div class="setting-row"><span class="setting-name">Claim Speed (ms)</span><div class="setting-right"><input type="range" id="claimSlider" min="300" max="3000" step="100" value="1200"><span class="setting-val" id="claimVal">1200</span></div></div>
+  <div class="setting-row"><span class="setting-name">Match Timer</span><div class="setting-right"><input type="range" id="timerSlider" min="5" max="30" step="5" value="15"><span class="setting-val"><span id="timerVal">15</span>m</span></div></div>
 </div>
 <div class="panel" id="panelStats">
   <div class="stat-block"><div class="stat-num" id="collectedCount">0</div><div class="stat-lbl">Stars</div></div>
   <div class="stat-block"><div class="stat-num" id="clusterCount">0</div><div class="stat-lbl">Nodes</div></div>
+  <div class="stat-block"><div class="stat-num" id="timeLeft">15:00</div><div class="stat-lbl">Time</div></div>
 </div>
 <div class="panel" id="panelPlay">
   <div class="panel-label">Team</div>
@@ -281,7 +283,7 @@ function SpaceStrategyGame(map,opts){
   this.scene=new THREE.Scene();
   this.camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,0.1,8000);
   this.renderer=new THREE.WebGLRenderer({antialias:true});
-  this.gamePhase='placement'; this.currentTeam='cyan';
+  this.gamePhase='placement'; this.currentTeam='cyan'; this.matchMinutes=15; this.matchMs=null;     // c3d: match length. null = not running (placement, or the match already ended)
   this.teamStars={cyan:0,magenta:0,lime:0};
   this.map=map; this.clusterPct=Math.round(map.stars.length/map.pos.length*100); this.maxReinf=4; this.claimDuration=1200; this.cascadeMaxDist=5; this.teleportCost=0;
   this.nodes=[]; this.clusterMeshes={}; this.clusterGeos={}; this.clusterOffsets={};
@@ -293,6 +295,7 @@ function SpaceStrategyGame(map,opts){
   this.cameraOffset=new THREE.Vector3(0,0.55,1).setLength(Math.max(120,ext*2.2)); this.cameraTarget=new THREE.Vector3();     // c3d: frame the whole map
   this._wasDragging=false; this._camQuat=new THREE.Quaternion(); this._cameraSnapTo=null;
   this._aiTimers={}; this._hqsPlaced={}; this.ships={cyan:null,magenta:null,lime:null}; this.alloc={cyan:Ships.emptyAlloc(),magenta:Ships.emptyAlloc(),lime:Ships.emptyAlloc()}; this._novas=[]; this.opts=opts||{};
+  if(this.opts.timer>0){this.matchMinutes=this.opts.timer;document.getElementById('timerSlider').value=Math.min(30,Math.max(5,this.matchMinutes));document.getElementById('timerVal').textContent=Math.round(this.matchMinutes*100)/100;}
   this.init(); this.createNetwork(map); this.createSpaceships(); this.createTeamRings(); this.setupControls(); this.showMapInfo(); this.setupShips(); this.presetHQs(map); this.animate();
 }
 SpaceStrategyGame.prototype.init=function(){
@@ -484,11 +487,28 @@ SpaceStrategyGame.prototype.autoPlaceAIHQs=function(){
     if(best!==-1){usedNodes[best]=true;self.placeHQ(best,team);}
   });
 };
+// c3d: THE MATCH CLOCK. Fixed length, no rounds (the user's call: "a timer... maybe 15 or 20 minutes" - 15 is the
+// default, the slider covers 5-30; &timer=<minutes> overrides it, fractional allowed, for a fast test match).
+// updateTimer()/endMatch() are the only places besides startGame() that touch matchMs or gamePhase for this.
+SpaceStrategyGame.prototype.updateTimer=function(dtMs){
+  if(this.matchMs==null)return;
+  this.matchMs=Math.max(0,this.matchMs-dtMs);
+  var s=Math.ceil(this.matchMs/1000);
+  document.getElementById('timeLeft').textContent=Math.floor(s/60)+':'+(s%60<10?'0':'')+(s%60);
+  if(this.matchMs<=0)this.endMatch();
+};
+// 'over': the same phase check that already gates clicks, Space and the AI's own re-scheduling (all read
+// gamePhase!=='playing' and do nothing) stops the match with no extra wiring; this just flips it and shows the board.
+SpaceStrategyGame.prototype.endMatch=function(){
+  if(this.gamePhase!=='playing')return;
+  this.gamePhase='over'; this.matchMs=null;
+  this.showHint('⏱ Time’s up!'); this.showScoreboard();
+};
 SpaceStrategyGame.prototype.startGame=function(){
   if(!this.ships[this.currentTeam])return;                       // c3d: choose a ship first
   var self=this;
   ['cyan','magenta','lime'].forEach(function(t){if(!self.ships[t])self.setShipClass(t,Ships.ORDER[Math.floor(Math.random()*Ships.ORDER.length)]);});
-  this.gamePhase='playing';
+  this.gamePhase='playing'; this.matchMs=this.matchMinutes*60000; this.updateTimer(0);
   document.getElementById('placementOverlay').style.display='none';
   document.body.classList.remove('placement-phase');
   this.initAI();
@@ -882,6 +902,7 @@ SpaceStrategyGame.prototype.setupControls=function(){
   document.getElementById('reinforceSlider').addEventListener('input',function(e){self.maxReinf=+e.target.value;document.getElementById('reinforceVal').textContent=e.target.value;});
   document.getElementById('cascadeDistSlider').addEventListener('input',function(e){self.cascadeMaxDist=+e.target.value;document.getElementById('cascadeDistVal').textContent=e.target.value;});
   document.getElementById('claimSlider').addEventListener('input',function(e){self.claimDuration=+e.target.value;document.getElementById('claimVal').textContent=e.target.value;});
+  document.getElementById('timerSlider').addEventListener('input',function(e){self.matchMinutes=+e.target.value;document.getElementById('timerVal').textContent=e.target.value;if(self.matchMs!=null)self.matchMs=self.matchMinutes*60000;});
   document.addEventListener('keydown',function(e){if(e.code==='Space'&&self.gamePhase==='playing'){e.preventDefault();self.usePower();}});
   this.renderer.domElement.addEventListener('click',function(e){
     if(self._wasDragging)return;
@@ -953,6 +974,7 @@ SpaceStrategyGame.prototype.animate=function(){
   ['cyan','magenta','lime'].forEach(function(team){var ring=self2._teamRings[team];if(ring&&ring.activeNodeId!==null)ring.update(self2.nodes);});
   this.updateCascade(dtMs);
   this.updateNovas(dtMs);
+  this.updateTimer(dtMs);
   this.renderer.render(this.scene,this.camera);
 };
 
@@ -962,6 +984,7 @@ SpaceStrategyGame.prototype.animate=function(){
 //   &seed= &nodes= &fill=surface|volume   how to make a map from a model        &place=1   place your own HQ
 //   &ships=hermes,athena,demeter   ship class for cyan, magenta, lime (a team left out: random; cyan left out: you choose)
 //   &pips=2,1,1   your 4 points as claim,steal,move (needs your ship named too); without it your class's default (all 4 on its lane)
+//   &timer=15     match length in minutes (fractional allowed, for a fast test match); default 15, the Settings slider covers 5-30
 //   lib:<id>  (as the map) a map from the library, which is bundled in library/library.js so this works from a file too
 //   nothing: a random featured map from the library (a random cloud if there is no library)
 var game;
@@ -980,7 +1003,7 @@ window.addEventListener('load',function(){
     if(place)C.setHQs(map,[]);
     else if(map.hq.filter(function(v){return v!=null;}).length<3)C.setHQs(map,C.suggestHQ(map,3));
     document.getElementById('placementInstruction').innerHTML='Click any node to place your <b style="color:cyan">CYAN</b> HQ';
-    game=new SpaceStrategyGame(map,{ships:(q.get('ships')||'').toLowerCase().split(','),pips:Ships.parseAlloc(q.get('pips'))});
+    game=new SpaceStrategyGame(map,{ships:(q.get('ships')||'').toLowerCase().split(','),pips:Ships.parseAlloc(q.get('pips')),timer:+q.get('timer')});
   });
 });
 window.addEventListener('hashchange',function(){location.reload();});     // a new packed map pasted into the same tab
