@@ -73,9 +73,10 @@ function describe(key, alloc) {
     : `Space: Nova (${POWERS.nova.cost} stars)` });
   return out;
 }
-// The one-line meaning of a power, for a tooltip or the Team panel.
-function powerText(p, alloc) {
-  if (p === 'cascade') return `claims free nodes out from your territory, ${POWERS.cascade.depth} links deep`;
+// The one-line meaning of a power, for a tooltip or the Team panel. cascadeDepth: the game's own Cascade Distance
+// setting (live, not fixed) overrides POWERS.cascade.depth when the caller has one; omit it to describe the default.
+function powerText(p, alloc, cascadeDepth) {
+  if (p === 'cascade') return `claims free nodes out from your territory, ${cascadeDepth || POWERS.cascade.depth} links deep`;
   if (p === 'nova') return `explodes every star within ${novaRadius(alloc || emptyAlloc())} of your ship (more with Steal points)`;
   return 'nothing yet';
 }
