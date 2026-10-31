@@ -45,23 +45,23 @@ img.svelte-17yvi75 { vertical-align:middle; }
 
 /* the phase panel (original: .content / .settings / .text-wrapper / .phase / .timer) */
 .panel { position:relative; min-height:140px; }
-.chip { display:inline-flex; align-items:center; gap:4px; padding:6px 9px; font-size:.78em; font-weight:700; color:#000; }
+.chip { display:inline-flex; align-items:center; gap:4px; padding:6px 9px; font-size:.78em; font-weight:700; color:#fff; }
 .chip svg { width:14px; height:14px; }
 .chip.me { outline:2px solid #fff; outline-offset:2px; }
 .chip.sel { outline:2px solid #fff; outline-offset:2px; }
 .scorerow { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; margin:6px 0 10px; }
 .scorerow .score { cursor:default; }
-.over .scorerow .score { cursor:pointer; }
+.gameover .scorerow .score { cursor:pointer; }
 
 /* hexagons: the mystery movies (original: .script.svelte-zy2jbs with the rating inside) */
 .hexs { position:relative; width:100px; height:114px; margin:12px 22px; vertical-align:top; transition:transform .25s, opacity .5s; display:inline-block; }
 .hexs .hexring { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
 .hexs > div { position:absolute; inset:0; margin:0 !important; display:flex; align-items:center; justify-content:center; font-size:1.35em; }
-/* a hexagon fades in when it appears; --d staggers them so they never arrive all at once, even with the timers off */
+/* the hexagons are all there at the start and fade in together */
 .hexs.fresh { animation:fadeIn .9s ease both; animation-delay:var(--d, 0s); }
 @keyframes fadeIn { from { opacity:0; } to { opacity:1; } }
 .auction .mybox { min-height:84px; display:flex; flex-direction:column; align-items:center; gap:6px; }
-.auction input.svelte-1j8xc5h { border:1px solid #fff; border-radius:0; width:150px; padding:7px 10px; }   /* the bid box: a rectangle */
+.auction input.svelte-1j8xc5h { border:0; border-bottom:1px solid #fff; border-radius:0; width:130px; padding:6px 0; }   /* TYPE BID: the plain underline */
 .confirmed.svelte-1j8xc5h:not(.fresh) { animation:none; opacity:.6; transform:translateY(-15px); }
 .results .rwrap.fresh { animation:fadeIn .9s ease both; animation-delay:var(--d, 0s); }
 .results .bid.svelte-1nlw3im { display:flex; align-items:center; justify-content:center; gap:5px; height:26px; margin-top:6px; }
@@ -81,8 +81,8 @@ img.svelte-17yvi75 { vertical-align:middle; }
 .timer.svelte-1pd0inp { box-shadow:0 0 6px rgba(255,255,255,.6); }
 .chat .row .them:not(.fresh), .chat .row .you:not(.fresh) { animation:none !important; }
 /* the original's card is nowrap and clips what overflows it, so an inline box falls off the right edge: put it on its own line under the card */
-.script.svelte-1cwgam3 input.svelte-1pd0inp { display:block; border:1px solid #bdbdbd; border-radius:0; padding:6px 10px; width:150px; margin:10px 0 10px 25px; text-align:center; background:#000; }
-.script.svelte-1cwgam3 input.svelte-1pd0inp:focus { border-color:#fff; outline:none; box-shadow:0 0 8px rgba(255,255,255,.4); }
+.script.svelte-1cwgam3 input.svelte-1pd0inp { display:block; border:0; border-bottom:1px solid #fff; border-radius:0; padding:4px 0; width:130px; margin:10px 0 10px 25px; background:none; }
+.script.svelte-1cwgam3 input.svelte-1pd0inp:focus { outline:none; }
 
 /* talent: lists, chat, offer rows */
 .item.svelte-1vr6bv2 img { object-fit:cover; background:#222; }
@@ -128,7 +128,7 @@ img.svelte-17yvi75 { vertical-align:middle; }
 svg.hex { width:15px; height:15px; vertical-align:middle; }
 
 /* assembly: backlog / releasing, then one assembler per film */
-.dd { position:relative; display:inline-block; width:170px; height:41px; border-radius:32px; margin:0 3px 6px 0; border:1.5px solid #fff; text-align:center; vertical-align:middle; cursor:pointer; color:#000; }
+.dd { position:relative; display:inline-block; width:170px; height:41px; border-radius:32px; margin:0 3px 6px 0; border:1.5px solid #fff; text-align:center; vertical-align:middle; cursor:pointer; color:#fff; }
 .dd .sel { display:flex; justify-content:center; align-items:center; height:100%; font-size:.8em; overflow:hidden; border-radius:32px; }
 .dd.locked { cursor:default; }
 .dd .options { top:100%; position:absolute; width:100%; background:#1c1c20; color:#fff; border-radius:.5em; border:.75px solid grey; padding:.2em; z-index:55; text-align:center; }
@@ -157,10 +157,10 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
 .blurb { font-size:.78em; line-height:1.45; max-width:200px; }
 
 /* game over */
-.over h1 { text-align:center; font-size:2.4em; margin:8px 0; }
-.over .wrapper { display:flex; gap:30px; margin-top:20px; align-items:flex-start; flex-wrap:wrap; justify-content:center; }
-.over .logcol { flex:1 1 560px; min-width:0; max-width:760px; }
-.over .awardcol { width:240px; text-align:center; }
+.gameover h1 { text-align:center; font-size:2.4em; margin:8px 0; }
+.gameover .wrapper { display:flex; gap:30px; margin-top:20px; align-items:flex-start; flex-wrap:wrap; justify-content:center; }
+.gameover .logcol { flex:1 1 560px; min-width:0; max-width:760px; }
+.gameover .awardcol { width:240px; text-align:center; }
 .poster { position:relative; width:100%; aspect-ratio:300/424; background:#111 center/cover no-repeat; border:.75px solid #fff; }
 .poster .badges { position:absolute; left:0; bottom:0; display:flex; }
 .poster .badges span { width:26px; height:26px; display:flex; align-items:center; justify-content:center; }
@@ -191,12 +191,12 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
   const TEAMGLYPH = {
     pac: '<path d="M12 2a10 10 0 1 0 10 10L12 12z"/>', mountains: '<path d="M1 20L8 7l4 7 3-4 8 10z"/>', peak: '<path d="M12 3l9 17H3z"/>',
     tri: '<path d="M12 3l9 17h-5l-4-8-4 8H3z"/>', funnel: '<path d="M2 4h20L14 14v7h-4v-7z"/>', slab: '<path d="M6 5h16l-4 14H2z"/>',
-    ring: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4" fill="#000"/>', drop: '<path d="M12 2C17 9 19 12 19 15a7 7 0 0 1-14 0c0-3 2-6 7-13z"/>',
+    ring: '<path fill-rule="evenodd" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 6a4 4 0 1 1 0 8 4 4 0 0 1 0-8z"/>', drop: '<path d="M12 2C17 9 19 12 19 15a7 7 0 0 1-14 0c0-3 2-6 7-13z"/>',
   };
   const img = (href, black) => '<image href="' + href + '" width="24" height="24" preserveAspectRatio="xMidYMid meet" style="filter:' + (black ? 'brightness(0)' : 'none') + '"/>';
   // A genre icon as the original draws it (Genre.svelte): an <img>, white, and `invert` on a white pill; the grey one for a film that is out
   const glyph = (g, gray) => '<img class="svelte-17yvi75" src="' + (gray ? D.GENRE_ICONS_GRAY[g] : D.GENRE_ICONS[g]) + '" alt="' + esc(g) + '">';
-  const tglyph = (i, fill) => '<svg viewBox="0 0 24 24" fill="' + (fill || '#000') + '">' + (D.TEAM_ICONS[teamOf(i).id] ? img(D.TEAM_ICONS[teamOf(i).id], !fill || fill !== '#fff') : TEAMGLYPH[teamOf(i).icon]) + '</svg>';
+  const tglyph = (i, fill) => '<svg viewBox="0 0 24 24" fill="' + (fill || '#fff') + '">' + (D.TEAM_ICONS[teamOf(i).id] ? img(D.TEAM_ICONS[teamOf(i).id], false) : TEAMGLYPH[teamOf(i).icon]) + '</svg>';
   const HEX = '<svg class="hex" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l8.5 5v10L12 22l-8.5-5V7z"/></svg>';
   const BOLT = '<span style="font-size:.95em">&#x26A1;&#xFE0E;</span>';
   $('#logo').innerHTML = '<svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l6 8H6zM12 12l6 8H6z"/></svg>';
@@ -239,6 +239,7 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
   let timer = null;                               // { end, total }: the phase countdown outside the auctions
   let hold = null;                                // a screen shown a little longer: { until, season, week, events }
   let toastEl = null, clockAt = 0, closedAt = null;
+  let lastScreen = null;                          // which screen was drawn last, so a redraw of the same screen keeps its scroll
   const shownFrac = {};
 
   function newGame() {
@@ -246,7 +247,7 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
     S = H.init({ teams: cfgUI.teams, scottishCount: cfgUI.teams * 5, bids: 12, timing: { paced: cfgUI.timers } },
       { seed: Number.isInteger(fixed) ? fixed >>> 0 : (Math.random() * 4294967295) >>> 0, humans: [ME] });
     ui = { tab: 'directors', dir: null, err: '', seen: {}, fresh: [], reveal: {}, open: null, mk: {}, logTeam: ME, award: 0 };
-    timer = null; hold = null; clockAt = performance.now(); closedAt = null;
+    timer = null; hold = null; clockAt = performance.now(); closedAt = null; lastScreen = null;
     Object.keys(shownFrac).forEach(k => { delete shownFrac[k]; });
     render();
   }
@@ -405,7 +406,13 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
     else if (H.isAssembly(v.phase)) html = assembly(v);
     else if (H.isPreview(v.phase)) html = preview(v);
     else html = seasonRing(v);
+    // Every change redraws the stage, which would throw the page and the talent list back to the top (every click, every bot move).
+    // A redraw of the same screen keeps both scroll positions; a new screen starts at the top.
+    const screenKey = (hold ? 'hold' : v.phase) + '|' + ui.tab;
+    const was = { y: window.scrollY, list: (document.querySelector('.list-col') || {}).scrollTop || 0, same: lastScreen === screenKey };
     $('#stage').innerHTML = html;
+    lastScreen = screenKey;
+    if (was.same) { const list = document.querySelector('.list-col'); if (list) list.scrollTop = was.list; window.scrollTo(0, was.y); } else window.scrollTo(0, 0);
     bind(v);
     ui.fresh.forEach(k => { ui.seen[k] = true; }); ui.fresh = [];
     ['chat', 'tchat'].forEach(id => { const c = document.getElementById(id); if (c) c.scrollTop = c.scrollHeight; });
@@ -440,14 +447,14 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
     const box = mine != null ? '<div class="confirmed svelte-1j8xc5h' + (isFresh('ybid:' + mine) ? ' fresh' : '') + '">YOU BID $' + mine + 'M</div>'
       : '<input class="svelte-1j8xc5h" id="mybid" data-keep="mybid" type="number" min="1" placeholder="TYPE BID">';
     return head(v) + '<div class="auction svelte-1j8xc5h" style="margin-top:6vh"><div class="scripts svelte-1j8xc5h">' +
-      list.map((sc, i) => hexEl(sc, { fresh: isFresh('hex:' + sc.id), delay: paced() ? 0 : i * 0.7 })).join('') + '</div><div class="wrapper svelte-1j8xc5h"><div class="mybox">' + box + '</div></div></div>' + bidsLeft(v) + readyBtn(v);
+      list.map(sc => hexEl(sc, { fresh: isFresh('hex:' + sc.id) })).join('') + '</div><div class="wrapper svelte-1j8xc5h"><div class="mybox">' + box + '</div></div></div>' + bidsLeft(v) + readyBtn(v);
   }
   // Results: the movies from best to worst, and under each the team that got it and its bid. Nothing else.
   function mysteryResults(v) {
     const list = v.scripts.filter(x => x.lot === 'mystery').sort((a, b) => b.rating - a.rating || (a.id < b.id ? -1 : 1));
     return head(v) + '<div class="results svelte-1chgsyc" style="margin-top:9vh">' + list.map((sc, i) =>
       '<div class="result svelte-1chgsyc"><div class="rwrap' + (isFresh('res:' + sc.id) ? ' fresh' : '') + '" style="--d:' + (i * 0.6) + 's">' + hexEl(sc) +
-      '<div class="bid svelte-1nlw3im' + (isFresh('resbid:' + sc.id) ? ' fresh' : '') + '" style="background:' + teamOf(sc.team).hex + ';color:#000;border-color:' + teamOf(sc.team).hex + '">' + tglyph(sc.team) + ' $' + sc.mysteryBid + 'M</div></div></div>').join('') +
+      '<div class="bid svelte-1nlw3im' + (isFresh('resbid:' + sc.id) ? ' fresh' : '') + '" style="background:' + teamOf(sc.team).hex + ';color:#fff;border-color:' + teamOf(sc.team).hex + '">' + tglyph(sc.team) + ' $' + sc.mysteryBid + 'M</div></div></div>').join('') +
       '</div>' + (timer ? '' : '<div class="center" style="margin-top:26px"><button class="go" id="next">CONTINUE</button></div>');
   }
 
@@ -463,7 +470,7 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
   }
   function bidCells(sc, v) {
     const all = H.rankedBids(v, sc.id);
-    return all.slice(0, 3).reverse().map(b => '<div class="bid svelte-1nlw3im' + (isFresh('bidc:' + sc.id + ':' + b.n) ? ' fresh' : '') + '" style="background:' + teamOf(b.team).hex + ';color:#000;border-color:' + teamOf(b.team).hex + ';' + (b === all[0] ? 'font-weight:700' : '') + '">' + tglyph(b.team) + ' $' + b.amt + 'M</div>').join('');
+    return all.slice(0, 3).reverse().map(b => '<div class="bid svelte-1nlw3im' + (isFresh('bidc:' + sc.id + ':' + b.n) ? ' fresh' : '') + '" style="background:' + teamOf(b.team).hex + ';color:#fff;border-color:' + teamOf(b.team).hex + ';' + (b === all[0] ? 'font-weight:700' : '') + '">' + tglyph(b.team) + ' $' + b.amt + 'M</div>').join('');
   }
   function scriptCard(sc, v) {
     const top = H.rankedBids(v, sc.id)[0];
@@ -720,7 +727,7 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
         const p = pos[i], r = 22; ctx.beginPath();
         for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3; const x = p.hx + Math.cos(a) * r, y = p.hy + Math.sin(a) * r; k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.closePath();
         ctx.fillStyle = f.out ? '#777' : teamOf(f.team).hex; ctx.fill();
-        ctx.fillStyle = '#000'; ctx.font = '13px "Space Mono", monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText((H.ratingOf(v, f, true) / 10).toFixed(1), p.hx, p.hy);
+        ctx.fillStyle = '#fff'; ctx.font = '13px "Space Mono", monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText((H.ratingOf(v, f, true) / 10).toFixed(1), p.hx, p.hy);
       });
       dots.forEach(d => {
         const t = Math.max(0, Math.min(1, (el - 0.2 + d.t) / 2.2)); const p = pos[d.i];
@@ -740,7 +747,7 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
     const sc = a && v.scripts.find(x => x.id === a[1]);
     const t = ui.logTeam, rows = v.log.filter(e => e.team === t);
     const total = Math.round(rows.reduce((x, e) => x + (e.amt || 0), 0) * 10) / 10;
-    return '<div class="over"><h1 class="svelte-1rkl4xo">SIMULATION COMPLETE</h1><div class="center" style="font-size:.85em">PROFIT/LOSS</div>' + totalScore(v, t) +
+    return '<div class="gameover"><h1 class="svelte-1rkl4xo">SIMULATION COMPLETE</h1><div class="center" style="font-size:.85em">PROFIT/LOSS</div>' + totalScore(v, t) +
       '<div class="wrapper svelte-1rkl4xo"><div class="logcol"><div style="font-size:.85em;margin-bottom:4px">STUDIO <span style="color:' + teamOf(t).hex + '">' + esc(teamOf(t).name.toUpperCase()) + '</span></div><div style="font-size:.85em;margin-bottom:6px">PRODUCTION LOG</div>' +
       '<div class="svelte-d6ay4a" style="max-height:420px;overflow-y:auto">' + rows.map(e => '<div class="row svelte-d6ay4a"><div class="log svelte-d6ay4a">' + esc(e.text) + '</div><div class="amt svelte-d6ay4a ' + (e.amt > 0 ? 'revenue' : e.amt < 0 ? 'loss' : '') + '">' + m$(e.amt || 0) + '</div></div>').join('') + '</div>' +
       '<div class="row svelte-d6ay4a"><div class="log total svelte-d6ay4a">TOTAL PROFIT</div><div class="total amt ' + (total > 0 ? 'revenue' : 'loss') + ' svelte-d6ay4a">' + m$(total) + '</div></div></div>' +

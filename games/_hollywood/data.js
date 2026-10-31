@@ -53,13 +53,13 @@
     maxCastPerScript: 2,
     // Auction pacing. TIMING AND PSYCHOLOGY: every choice below is explained in DESIGN.md. `paced: false` (the engine's default,
     // and the page's "timers off") opens every movie at once and never closes one by itself.
-    //   totalMs   the bidding time, shared out over the movies: one is announced every totalMs / count
+    //   totalMs   (open auction) the bidding time, shared out over the movies: one is announced every totalMs / count;
+    //             (mystery auction) how long the auction lasts. Its hexagons are all there from the start, nothing is scheduled to appear.
     //   windowMs  (open auction) how long a movie stays open after it was announced or last bid on. Any bid refills it.
-    //   leewayMs  (mystery auction) time left after the last hexagon appears: everyone bids once, the auction ends when the clock
-    //             runs out or everyone has bid, and the best bid gets the best movie
+    //   The mystery auction ends when the clock runs out or everyone has bid; the best bid gets the best movie.
     timing: {
       paced: false,
-      mystery:  { totalMs: 40000, leewayMs: 12000 },    // one hexagon per team, announced one at a time over the first 28s; the last 12s are for deciding
+      mystery:  { totalMs: 40000 },                     // one hexagon per team, all shown at the start; 40s, or until everyone has bid
       scottish: { totalMs: 100000, windowMs: 9000 },    // 20 movies: one every 5s, each open at least 9s
     },
     directorSlots: 2,            // films one director will take on in total (INVENTED)
@@ -72,20 +72,20 @@
   const DIRECTORS = [
     { name: 'Denis',    genres: ['hard sci-fi', 'utopia'],            fee: 22,  conf: 90, voice: 'fr' },
     { name: 'Octavia',  genres: ['robots'],                           fee: 18,  conf: 80, voice: 'en' },
-    { name: 'Hark',     genres: ['cyberpunk'],                        fee: 19,  conf: 55, voice: 'terse' },
+    { name: 'Hark',     genres: ['cyberpunk'],                        fee: 19,  conf: 55, voice: 'terse', lines: { thinking: ["I'll have to think on it."], accept: ['Affirmative.'] } },
     { name: 'Coogler',  genres: ['cyberpunk', 'hard sci-fi'],         fee: 20,  conf: 75, voice: 'en' },
-    { name: 'Rouge',    genres: ['utopia', 'hard sci-fi', 'space opera'], fee: 24, conf: 85, voice: 'fr' },
+    { name: 'Rouge',    genres: ['dystopia', 'hard sci-fi', 'space opera'], fee: 24, conf: 85, voice: 'fr' },   // the first icon is the crescent: dystopia, not utopia
     { name: 'Ridley',   genres: ['cyberpunk', 'time travel'],         fee: 21,  conf: 70, voice: 'en' },
     { name: 'Lynch',    genres: ['dystopia'],                         fee: 12,  conf: 30, voice: 'terse' },
     { name: 'Saul',     genres: ['utopia', 'first contact'],          fee: 14,  conf: 65, voice: 'en' },
     { name: 'Bellamy',  genres: ['cyberpunk'],                        fee: 9,   conf: 45, voice: 'en' },
-    { name: 'Bobo',     genres: ['robots'],                           fee: 6,   conf: 35, voice: 'terse' },
+    { name: 'Bobo',     genres: ['robots', 'robots', 'robots'],       fee: 6,   conf: 5,  voice: 'terse', lines: { thinking: ['analyzing'], accept: ['initialize filming'] } },   // three robots in the screenshot: robots is what he majors in; the widest confidence band
     { name: 'Joon',     genres: ['space opera'],                      fee: 17,  conf: 85, voice: 'ko' },
     { name: 'Trinity',  genres: ['robots', 'time travel'],            fee: 15,  conf: 60, voice: 'en' },
     { name: 'Nausicaa', genres: ['cyberpunk', 'space opera'],         fee: 16,  conf: 80, voice: 'jp' },
     { name: 'Otomo',    genres: ['time travel'],                      fee: 11,  conf: 70, voice: 'jp' },
-    { name: 'Oshii',    genres: ['space opera', 'utopia'],            fee: 7.5, conf: 50, voice: 'jp' },
-    { name: 'Jean',     genres: ['utopia', 'first contact'],          fee: 20,  conf: 65, voice: 'fr' },
+    { name: 'Oshii',    genres: ['space opera', 'dystopia'],          fee: 7.5, conf: 50, voice: 'jp' },
+    { name: 'Jean',     genres: ['utopia', 'first contact'],          fee: 20,  conf: 65, voice: 'fr', lines: { accept: ["je l'aime. allons-y."] } },
   ];
 
   // What a director says. FACT: Jean's "laisse moi y réfléchir" (thinking) and "tu es proche" (you are close), and the

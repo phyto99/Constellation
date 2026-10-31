@@ -11,7 +11,7 @@
 
   // aggr: how high it bids in the open auction.
   // Mystery auction (one bid each, best bid gets the best movie): rank is where it aims (0 = the best hexagon, 1 = the worst),
-  // mystery is the share of that rank's extra worth it will pay, wait is how late in the leeway it bids (a late bid is a sniper's).
+  // mystery is the share of that rank's extra worth it will pay, wait is how late in the clock it bids (a late bid is a sniper's).
   // open: where it starts haggling, as a share of what the talent would take. mark: how much it spends on marketing.
   const PERSONAS = [
     { id: 'balanced',    aggr: 1.0,  rank: 0.4, mystery: 0.45, wait: 0.4,  open: 0.85, mark: 1.0 },
@@ -133,14 +133,14 @@
     return legal(s, team.id, action) ? action : null;
   }
 
-  // One bid, once. Look at the hexagons (their ratings are public), pick the rank this studio aims for, and pay a share of what that rank
-  // is worth over the worst movie, which is what a studio that does not bid at all is left with. A paced auction is bid in late in the
-  // leeway, the more patient personas the later.
+  // One bid, once. Look at the hexagons (their ratings are public, and all there from the start), pick the rank this studio aims for,
+  // and pay a share of what that rank is worth over the worst movie, which is what a studio that does not bid at all is left with.
+  // In a paced auction each persona bids after its own share of the clock, the more patient the later (at most 80% of it).
   function mystery(s, team, p, opts) {
     const films = s.scripts.filter(x => x.pool === 'mystery');
-    if (s.mystery.bids[team.id] == null && !s.mystery.resolved && team.bids > 6 && films.every(x => s.clock >= x.opensAt)) {   // 6 bids are kept for the open auction
-      const tm = s.config.timing, leeway = tm.mystery.leewayMs;
-      const due = (opts && opts.now) || !tm.paced || s.clock >= tm.mystery.totalMs - leeway + leeway * Math.min(0.8, p.wait * (0.5 + jitter(s, team.id, 3)));
+    if (s.mystery.bids[team.id] == null && !s.mystery.resolved && team.bids > 6) {                                              // 6 bids are kept for the open auction
+      const tm = s.config.timing;
+      const due = (opts && opts.now) || !tm.paced || s.clock >= tm.mystery.totalMs * Math.min(0.8, 0.15 + 0.8 * p.wait * (0.5 + jitter(s, team.id, 3)));
       if (due) {
         const byRating = films.map(x => x.rating).sort((a, b) => b - a);
         const target = byRating[Math.round(p.rank * (byRating.length - 1))], worst = byRating[byRating.length - 1];

@@ -142,7 +142,7 @@
   }
   // The white band on a film's meter: how far the random swing can push its rating, either way (the director's CONFIDENCE).
   // Width in rating points on the 0..100 bar; a film with no director has the widest band.
-  const reliability = dir => (dir ? Math.round(6 + (100 - dir.conf) * 0.7) : 70);                // INVENTED numbers, FACT meaning
+  const reliability = dir => (dir ? Math.round(6 + (100 - dir.conf) * 0.7) : 78);                // INVENTED numbers, FACT meaning
   const castNames = ids => (ids.length ? ids.map(id => byId(D.CAST, id).name.toUpperCase()).join(' + ') : 'nothing');
   function sameTeam(s, t) { if (!Number.isInteger(t) || t < 0 || t >= s.teams.length) throw new Error('no such team'); return s.teams[t]; }
   function bidAmount(s, amt) {
@@ -408,10 +408,13 @@
   // The same, times their greed: what a bot should open with.
   const directorAskFor = (dir, sc) => directorAsk(dir, sc) * D.PERSONALITIES[dir.pers].greed;
   const loyalty = (s, per, id, teamId) => Math.pow(per.loyal, Math.min(2, s.loyal[id + '|' + teamId] || 0));
+  // What a person says: their personality's lines in English, or their voice in another language, and any lines of their own that the
+  // screenshots show (`person.lines`, e.g. Bobo: "analyzing", "initialize filming") on top.
   function linesOf(person) {
-    if (person.voice === 'en') return D.LINES[person.pers];
-    const v = D.VOICES[person.voice];
-    return { thinking: v.thinking, close: v.close, counter: v.counter, accept: v.accept, reject: v.reject, insulted: v.reject };
+    let base;
+    if (person.voice === 'en') base = D.LINES[person.pers];
+    else { const v = D.VOICES[person.voice]; base = { thinking: v.thinking, close: v.close, counter: v.counter, accept: v.accept, reject: v.reject, insulted: v.reject }; }
+    return person.lines ? Object.assign({}, base, person.lines) : base;
   }
   // One round of haggling: what a person says to an offer worth `value` when their fair price is `ask0`. The answer depends on their
   // personality: they accept at a share of the price, hint when close (or not), counter, refuse, are insulted, or lose patience.
@@ -499,13 +502,12 @@
     if (sc.closed) throw new Error('bidding on that script has closed');
     if (s.clock < sc.opensAt) throw new Error('that script has not been announced yet');
   }
-  // Mystery: one hexagon per team, announced one at a time over (totalMs - leewayMs), the leeway left to decide in. Open auction: a movie
-  // every totalMs / count, each with its own window.
+  // Mystery: one hexagon per team, every one open from the start (nothing is scheduled to appear). Open auction: a movie every
+  // totalMs / count, each with its own window.
   function schedule(s, list, kind) {
     const a = s.config.timing[kind], paced = s.config.timing.paced;
     if (kind === 'mystery') {
-      const spacing = list.length ? Math.max(0, a.totalMs - a.leewayMs) / list.length : 0;
-      list.forEach((sc, i) => { sc.lot = kind; sc.closed = false; sc.opensAt = paced ? Math.round(i * spacing) : 0; sc.deadline = null; });
+      list.forEach(sc => { sc.lot = kind; sc.closed = false; sc.opensAt = 0; sc.deadline = null; });
       return;
     }
     const spacing = list.length ? a.totalMs / list.length : 0;
@@ -517,15 +519,14 @@
     s.events.push({ type: 'timer', scriptId: sc.id });
   }
   const allBid = s => s.teams.every(t => s.mystery.bids[t.id] != null);
-  const allAnnounced = s => s.scripts.filter(x => x.pool === 'mystery').every(x => s.clock >= x.opensAt);
   function tick(state, dt) {
     const s = clone(state);
     s.events = [];
     if (!s.config.timing.paced || (s.phase !== 'mystery' && s.phase !== 'scottish')) return s;
     s.clock += dt;
     const rng = makeRng(s);
-    if (s.phase === 'mystery') {                                // it ends when the clock runs out, or when everyone has bid and every hexagon has been shown
-      if (!s.mystery.resolved && (s.clock >= s.config.timing.mystery.totalMs || (allBid(s) && allAnnounced(s)))) resolveMystery(s, rng);
+    if (s.phase === 'mystery') {                                // it ends when the clock runs out, or when everyone has bid
+      if (!s.mystery.resolved && (s.clock >= s.config.timing.mystery.totalMs || allBid(s))) resolveMystery(s, rng);
       return s;
     }
     auctionScripts(s).forEach(sc => {
