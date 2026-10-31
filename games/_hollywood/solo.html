@@ -130,7 +130,7 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
 /* assembly: backlog / releasing, then one assembler per film */
 .dd { position:relative; display:inline-block; width:170px; height:41px; border-radius:32px; margin:0 3px 6px 0; border:1.5px solid #fff; text-align:center; vertical-align:middle; cursor:pointer; color:#fff; }
 .dd .sel { display:flex; justify-content:center; align-items:center; height:100%; font-size:.8em; overflow:hidden; border-radius:32px; }
-.dd.locked { cursor:default; }
+.dd.locked { cursor:default; filter:brightness(.72); color:#cfcfcf; }   /* the one you cannot change is dimmer, as the third pill is in the original */
 .dd .options { top:100%; position:absolute; width:100%; background:#1c1c20; color:#fff; border-radius:.5em; border:.75px solid grey; padding:.2em; z-index:55; text-align:center; }
 .dd .option { display:flex; justify-content:center; border-radius:.5em; padding:3px 0; font-size:.78em; cursor:pointer; }
 .dd .option:hover { background:#0058b4; }
@@ -141,7 +141,8 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
 .relbtn { padding:20px 50px; border:1.5px solid #fff; font-size:1em; }
 .relbtn:hover:not(:disabled) { color:#000; background:#fff; font-weight:bolder; }
 .asm-script { border:1.5px solid #fff; padding:10px; width:92%; margin:0 auto 26px; display:flex; gap:20px; align-items:center; flex-wrap:wrap; }
-.asm-script .film { flex:1 1 320px; }
+.asm-script .pills { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin:14px 0 6px; }
+.asm-script .pills .dd { margin:0; }
 
 /* the season ring */
 .ringwrap { position:relative; width:min(860px,100%); height:520px; margin:0 auto; }
@@ -494,15 +495,19 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
 
   // ── talent ─────────────────────────────────────────────────────────────────
   const mine = v => v.scripts.filter(x => x.team === ME);
+  // The meter (Meter.svelte): the rating (hexagon) with its white reliability band; when preparing a season, also the buzz (bolt) with its own
+  // band above it. A band runs from the value minus the swing to the value plus the swing and is cut off at the ends of the bar.
   function meter(sc, v) {
     const raw = H.ratingOf(v, sc, true), shown = Math.max(0, Math.min(100, raw)), relW = H.reliability(H.directorOf(v, sc));
-    return '<div class="meter"><div class="rel" style="left:' + Math.max(0, Math.min(100 - relW, shown - relW / 2)) + '%;width:' + relW + '%"></div>' +
-      '<div class="mk" style="left:' + shown + '%"><svg viewBox="0 0 24 24" fill="#000"><path d="M12 2l8.5 5v10L12 22l-8.5-5V7z"/></svg></div><div class="bz" style="left:' + Math.max(2, Math.min(98, sc.buzz)) + '%">' + BOLT + '</div></div>';
+    const buzz = Math.max(2, Math.min(98, sc.buzz)), both = v.phase !== 'shopping';
+    const band = (c, top, h) => '<div class="rel" style="left:' + (c - relW / 2) + '%;width:' + relW + '%' + (top == null ? '' : ';top:' + top + 'px;height:' + h + 'px') + '"></div>';
+    return '<div class="meter">' + (both ? band(buzz, 1, 6) + band(shown, 10, 6) : band(shown)) +
+      '<div class="mk" style="left:' + shown + '%"><svg viewBox="0 0 24 24" fill="#000"><path d="M12 2l8.5 5v10L12 22l-8.5-5V7z"/></svg></div><div class="bz" style="left:' + buzz + '%">' + BOLT + '</div></div>';
   }
   // A film, as the original draws it (ScriptDetail): team icon, title, genre / rating / buzz, the meter, the equity.
-  function filmCard(sc, v, extra) {
+  function filmCard(sc, v, extra, bare) {
     const raw = H.ratingOf(v, sc, true);
-    return '<div class="script svelte-ezxij8 film" data-film="' + sc.id + '" style="border:1.5px solid #fff;padding:6px 8px;margin-bottom:14px"><div class="team-and-title svelte-ezxij8" style="display:flex;align-items:center;gap:8px"><div class="team svelte-ezxij8"><span class="chip" style="background:' + teamOf(sc.team).hex + ';padding:6px 8px">' + tglyph(sc.team) + '</span></div>' +
+    return '<div class="script svelte-ezxij8 film" data-film="' + sc.id + '" style="' + (bare ? 'padding:0 4px;border:0;margin:0' : 'border:1.5px solid #fff;padding:6px 8px;margin-bottom:14px') + '"><div class="team-and-title svelte-ezxij8">' +
       '<div class="title svelte-ezxij8 title-font" style="font-size:1.5em">' + esc(sc.title.toUpperCase()) + '</div></div>' + equityBar(sc, v) +
       '<div class="stats-line">' + glyph(sc.genre) + esc(sc.genre.toUpperCase()) + ' ' + HEX + ' ' + (Math.round(raw) / 10) + ' ' + BOLT + ' ' + (Math.round(sc.buzz) / 10) + '</div>' + meter(sc, v) +
       (sc.partner != null ? '<div class="stats-line">SILENT PARTNER <span class="chip" style="background:' + teamOf(sc.partner).hex + ';padding:2px 6px">' + tglyph(sc.partner) + '</span></div>' : '') + (extra || '') + '</div>';
@@ -657,9 +662,8 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
     const lvl = ui.mk[sc.id] == null ? 0 : ui.mk[sc.id];
     const castItems = [{ id: '', label: 'STUDIO (-50)' }].concat(v.teams[ME].cast.map(id => { const c = D.CAST.find(x => x.id === id); return { id, label: c.name.toUpperCase() + ' (' + (c.goodGenres.indexOf(sc.genre) >= 0 ? '+25' : c.badGenres.indexOf(sc.genre) >= 0 ? '-25' : '0') + ')' }; }));
     const crewItems = [{ id: '', label: 'STUDIO (-50)' }].concat(v.teams[ME].crew.map(id => { const c = D.CREW.find(x => x.id === id); return { id, label: c.name.toUpperCase() + ' (+' + c.rating + ')' }; }));
-    return '<div class="asm-script"><div style="flex:1 1 360px"><div>' +
-      dropdown('d|' + sc.id, dir ? dir.name.toUpperCase() : 'DIRECTOR', [], hex, true) + dropdown('c|' + sc.id, cast ? cast.name.toUpperCase() : 'CAST', castItems, hex) + dropdown('w|' + sc.id, crew ? crew.name.toUpperCase() : 'CREW', crewItems, hex) + '</div>' +
-      filmCard(sc, v) + '</div>' +
+    const pills = dropdown('d|' + sc.id, dir ? dir.name.toUpperCase() : 'DIRECTOR', [], hex, true) + dropdown('c|' + sc.id, cast ? cast.name.toUpperCase() : 'CAST', castItems, hex) + dropdown('w|' + sc.id, crew ? crew.name.toUpperCase() : 'CREW', crewItems, hex);
+    return '<div class="asm-script"><div style="flex:1 1 380px;min-width:0">' + filmCard(sc, v, '<div class="pills">' + pills + '</div>', true) + '</div>' +
       '<div class="marketing"><div class="center" style="font-size:.85em;margin-bottom:6px">MARKETING</div>' + v.config.marketing.map((c, i) =>
         '<div class="mk-row">' + BOLT + ' ' + i + ' <input type="radio" name="mk-' + sc.id + '" id="mk-' + sc.id + '-' + i + '"' + (lvl === i ? ' checked' : '') + ' data-mk="' + sc.id + '|' + i + '"><label for="mk-' + sc.id + '-' + i + '">' + m$(c) + '</label></div>').join('') + '</div>' +
       '<div><button class="relbtn" data-release="' + sc.id + '">RELEASE</button></div></div>';
