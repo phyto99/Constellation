@@ -107,10 +107,11 @@
 
   // Crew. FACT: Kyoto, Tokyo, Edin, Tymen, Okoko, Odessa, Bristl were hired in the screenshots. INVENTED: the rest,
   // and every rating and price. `rating` is added to a film's rating (0-60 here; the screen shows it divided by 10).
-  // The crew are named after cities and shown as satellite views of them; the portraits recovered from misc-archives give
-  // eight more real names (Akita, Amman, Belem, Dhaka, Dort, Marfa, Rino, Vik).
-  const CREW_NAMES_FACT = ['Kyoto', 'Tokyo', 'Edin', 'Tymen', 'Okoko', 'Odessa', 'Bristl', 'Akita', 'Amman', 'Belem', 'Dhaka', 'Dort', 'Marfa', 'Rino', 'Vik'];
-  const CREW_NAMES_NEW = ['Lagos', 'Quito', 'Oslo', 'Perth', 'Delhi', 'Leeds', 'Accra', 'Hanoi', 'Nuuk', 'Tunis'];
+  // The crew are named after cities and shown as satellite views of them. The original build's assets/crew holds exactly 24 of them
+  // (read from the bundle's asset map, and the pictures recovered from misc-archives); the first 15 names were seen in screenshots.
+  const CREW_NAMES_FACT = ['Kyoto', 'Tokyo', 'Edin', 'Tymen', 'Okoko', 'Odessa', 'Bristl', 'Akita', 'Amman', 'Belem', 'Dhaka', 'Dort', 'Marfa', 'Rino', 'Vik',
+    'Busan', 'Khar', 'Kiev', 'Leeds', 'Malta', 'Omsk', 'Perth', 'Suttn', 'Yoko'];
+  const CREW_NAMES_NEW = [];
 
   // Deterministic roster stats: the same name always gets the same numbers.
   function hash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
@@ -171,7 +172,8 @@
   const DIRECTOR_PERSONALITY = { Denis: 'veteran', Octavia: 'idealist', Hark: 'mercenary', Coogler: 'veteran', Rouge: 'diva', Ridley: 'veteran', Lynch: 'flake', Saul: 'idealist',
     Bellamy: 'rookie', Bobo: 'rookie', Joon: 'gambler', Trinity: 'loyalist', Nausicaa: 'idealist', Otomo: 'veteran', Oshii: 'gambler', Jean: 'loyalist' };
   const CREW_PERSONALITY = { Kyoto: 'loyalist', Tokyo: 'diva', Edin: 'mercenary', Tymen: 'flake', Okoko: 'rookie', Odessa: 'veteran', Bristl: 'rookie', Akita: 'idealist',
-    Amman: 'mercenary', Belem: 'loyalist', Dhaka: 'veteran', Dort: 'mercenary', Marfa: 'diva', Rino: 'rookie', Vik: 'flake' };
+    Amman: 'mercenary', Belem: 'loyalist', Dhaka: 'veteran', Dort: 'mercenary', Marfa: 'diva', Rino: 'rookie', Vik: 'flake',
+    Busan: 'veteran', Khar: 'mercenary', Kiev: 'idealist', Leeds: 'rookie', Malta: 'gambler', Omsk: 'flake', Perth: 'loyalist', Suttn: 'rookie', Yoko: 'idealist' };
 
   const CAST = makeCast();
   const CREW = makeCrew();
@@ -183,8 +185,9 @@
   // FACT: art recovered from the original build (the misc-archives channel). Portraits by lower-case name: nine directors
   // (circle crop with their signature) and ten crew. Seven directors, five crew and all cast portraits are still missing.
   const PORTRAITS = {};
-  ['bellamy', 'coogler', 'denis', 'lynch', 'oshii', 'otomo', 'ridley', 'saul', 'trinity'].forEach(n => { PORTRAITS[n] = 'assets/directors/' + n + '.png'; });
-  ['akita', 'amman', 'belem', 'dhaka', 'dort', 'marfa', 'okoko', 'rino', 'tokyo', 'vik'].forEach(n => { PORTRAITS[n] = 'assets/crew/' + n + '.png'; });
+  ['bellamy', 'coogler', 'denis', 'joon', 'lynch', 'nausicaa', 'octavia', 'oshii', 'otomo', 'ridley', 'saul', 'trinity'].forEach(n => { PORTRAITS[n] = 'assets/directors/' + n + '.png'; });
+  ['hark', 'bobo', 'jean'].forEach(n => { PORTRAITS[n] = 'assets/directors/placeholder.png'; });          // the original shows its logo for those with no photo
+  ['akita', 'amman', 'belem', 'busan', 'dhaka', 'dort', 'edin', 'khar', 'kiev', 'malta', 'marfa', 'odessa', 'okoko', 'omsk', 'rino', 'tokyo', 'tymen', 'vik', 'yoko'].forEach(n => { PORTRAITS[n] = 'assets/crew/' + n + '.png'; });
   // The original's team icons (white on transparent) for five colours; the other team icons are redrawn.
   const TEAM_ICONS = { cyan: 'assets/teams/cyan.png', lime: 'assets/teams/lime.png', magenta: 'assets/teams/magenta.png', red: 'assets/teams/red.png', gold: 'assets/teams/gold.png' };
   // The genre icons (white on transparent, as the original's `assets/genre/*.png`). Space opera is the original file from misc-archives; the

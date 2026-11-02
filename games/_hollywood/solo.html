@@ -86,6 +86,8 @@ img.svelte-17yvi75 { vertical-align:middle; }
 
 /* talent: lists, chat, offer rows */
 .item.svelte-1vr6bv2 img { object-fit:cover; background:#222; }
+.item.svelte-1vr6bv2 img[src$="placeholder.png"] { background:none; object-fit:contain; }   /* the logo the original shows for someone with no photo */
+.portrait:has(img[src$="placeholder.png"]) { border-color:transparent; }
 .item.svelte-1vr6bv2 .team-ico { width:30px; height:30px; margin:5px 0 5px 5px; border-radius:50%; display:flex; align-items:center; justify-content:center; flex:none; }
 .item.svelte-1vr6bv2 .team-ico svg { width:16px; height:16px; }
 .item.svelte-1vr6bv2 .gl { display:flex; gap:3px; margin-top:2px; }
