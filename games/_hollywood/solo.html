@@ -114,12 +114,12 @@ img.svelte-17yvi75 { vertical-align:middle; }
 .portrait img { width:100%; height:100%; object-fit:cover; }
 .conf { display:inline-block; width:110px; height:11px; vertical-align:middle; position:relative; background:linear-gradient(90deg,#0068ff,#b1b1b1 50%,#ff2500); }
 .conf i { position:absolute; top:2px; height:7px; background:linear-gradient(90deg,transparent 1%,#fff 25%,#fff 75%,transparent); }
-.cast-item.svelte-lejji6 { position:relative; cursor:default; border:.75px solid #fff; border-radius:3em; padding:3px 18px; min-width:150px; text-align:center; font-size:.8em; margin-bottom:8px; }
+.cast-item.svelte-lejji6 { position:relative; cursor:default; min-width:150px; text-align:center; font-size:.8em; margin-bottom:.6em; }
 .cast-item.svelte-lejji6 .arrow { cursor:pointer; position:absolute; top:50%; transform:translateY(-50%); }
 .cast-item.svelte-lejji6 .gl { display:flex; justify-content:center; gap:3px; margin-top:2px; }
 .cast-item.svelte-lejji6 .gl img.svelte-17yvi75 { width:13px; }
-.cast-item.svelte-lejji6.on { background:#fff; color:#000; }
-.cast-item.svelte-lejji6.on .gl img.svelte-17yvi75 { filter:invert(); }
+/* UNREAD: the one glow. A list item or a tab lights up while a reply, a counter or an offer waits that nobody on the team has looked at. */
+.item.unread, .tabs button.unread { box-shadow:0 0 10px 3px rgba(255,255,255,.9); }
 
 /* films (original ScriptDetail: .script.svelte-ezxij8) */
 .stats-line { padding:4px 8px; font-size:.78em; display:flex; gap:8px; align-items:center; }
@@ -250,7 +250,7 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
     const fixed = parseInt(new URLSearchParams(location.search).get('seed'), 10);      // ?seed=N replays the same deal
     S = H.init({ teams: cfgUI.teams, scottishCount: cfgUI.teams * 5, bids: 12, timing: { paced: cfgUI.timers } },
       { seed: Number.isInteger(fixed) ? fixed >>> 0 : (Math.random() * 4294967295) >>> 0, humans: [ME] });
-    ui = { tab: 'directors', dir: null, err: '', seen: {}, fresh: [], reveal: {}, open: null, mk: {}, logTeam: ME, award: 0 };
+    ui = { tab: 'directors', dir: null, err: '', seen: {}, looking: [], fresh: [], reveal: {}, open: null, mk: {}, logTeam: ME, award: 0 };
     timer = null; hold = null; clockAt = performance.now(); closedAt = null; lastScreen = null;
     Object.keys(shownFrac).forEach(k => { delete shownFrac[k]; });
     render();
@@ -401,6 +401,7 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
   function render() {
     if (!S) return;
     const v = V();
+    ui.looking = [];
     const active = document.activeElement;
     const keep = active && active.dataset && active.dataset.keep ? { k: active.dataset.keep, val: active.value, pos: active.selectionStart } : null;
     const screens = { welcome, mystery, mysteryResults, scottish, shopping, gameOver };
@@ -422,6 +423,13 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
     ['chat', 'tchat'].forEach(id => { const c = document.getElementById(id); if (c) c.scrollTop = c.scrollHeight; });
     if (keep) { const el = document.querySelector('[data-keep="' + keep.k + '"]'); if (el) { el.value = keep.val; el.focus(); try { el.setSelectionRange(keep.pos, keep.pos); } catch (e) { /* number inputs */ } } }
     if (document.getElementById('ringwrap')) drawRing();
+    markSeen();
+  }
+  // The team has now looked at whatever replies, counters and offers are on screen (not while the tab is hidden, not while a reply is still "typing").
+  function markSeen() {
+    if (document.hidden || !ui.looking.length) return;
+    const u = H.unread(S, ME), keys = ui.looking.filter(k => u.chats.indexOf(k) >= 0 || (k[0] === 't' && u.trades.indexOf(+k.slice(1)) >= 0));
+    if (keys.length) S = H.act(S, ME, { type: 'seen', keys });
   }
 
   // ── welcome ────────────────────────────────────────────────────────────────
@@ -449,7 +457,7 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
     const list = v.scripts.filter(x => x.lot === 'mystery' && v.clock >= x.opensAt);
     const mine = v.mystery.bids[ME];
     const box = mine != null ? '<div class="confirmed svelte-1j8xc5h' + (isFresh('ybid:' + mine) ? ' fresh' : '') + '">YOU BID $' + mine + 'M</div>'
-      : '<input class="svelte-1j8xc5h" id="mybid" data-keep="mybid" type="number" min="1" placeholder="TYPE BID">';
+      : '<input class="svelte-1j8xc5h" id="mybid" data-keep="mybid" type="number" min="1" max="' + S.config.maxBid + '" placeholder="TYPE BID">';
     return head(v) + '<div class="auction svelte-1j8xc5h" style="margin-top:6vh"><div class="scripts svelte-1j8xc5h">' +
       list.map(sc => hexEl(sc, { fresh: isFresh('hex:' + sc.id) })).join('') + '</div><div class="wrapper svelte-1j8xc5h"><div class="mybox">' + box + '</div></div></div>' + bidsLeft(v) + readyBtn(v);
   }
@@ -489,7 +497,7 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
       '<div class="left svelte-1pd0inp"><div class="bids svelte-1pd0inp">' + bidCells(sc, v) + '</div></div>' +
       '<div class="center svelte-1pd0inp"><div class="script svelte-1pd0inp' + (closed ? ' over' : '') + '"><h1 class="svelte-1pd0inp">' + esc(sc.title.toUpperCase()) + '</h1>' +
       '<div class="detail svelte-1pd0inp">' + glyph(sc.genre) + ' ' + esc(sc.genre.toUpperCase()) + ' &nbsp;' + HEX + ' ' + (sc.rating / 10) + ' &nbsp;' + BOLT + ' ' + (sc.buzz / 10) + '</div>' + equityBar(sc, v) + '</div></div>' +
-      (closed ? '' : '<input class="svelte-1pd0inp" data-keep="bid-' + sc.id + '" data-bid="' + sc.id + '" type="number" min="1" placeholder="TYPE BID">') + '</div></div>';
+      (closed ? '' : '<input class="svelte-1pd0inp" data-keep="bid-' + sc.id + '" data-bid="' + sc.id + '" type="number" min="1" max="' + S.config.maxBid + '" placeholder="TYPE BID">') + '</div></div>';
   }
   function scottish(v) {
     const list = v.scripts.filter(x => x.lot === 'scottish' && v.clock >= x.opensAt);      // every movie announced so far; sold ones stay, faded
@@ -515,15 +523,23 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
       '<div class="stats-line">' + glyph(sc.genre) + esc(sc.genre.toUpperCase()) + ' ' + HEX + ' ' + (Math.round(raw) / 10) + ' ' + BOLT + ' ' + (Math.round(sc.buzz) / 10) + '</div>' + meter(sc, v) +
       (sc.partner != null ? '<div class="stats-line">SILENT PARTNER <span class="chip" style="background:' + teamOf(sc.partner).hex + ';padding:2px 6px">' + tglyph(sc.partner) + '</span></div>' : '') + (extra || '') + '</div>';
   }
-  const listItem = (id, selected, pic, name, sub) => '<div class="item svelte-1vr6bv2' + (selected ? ' selected' : '') + '" data-dir="' + id + '">' + pic + '<div class="name-and-genre svelte-1vr6bv2">' + esc(name.toUpperCase()) + sub + '</div></div>';
+  // Who has something waiting that nobody on the team has looked at: people (directors, crew), rival studios, and which tabs hold them.
+  let unreadNow = { people: new Set(), teams: new Set(), tabs: {} };
+  function unreadOf(v) {
+    const u = H.unread(v, ME), people = new Set(), teams = new Set(), tabs = {};
+    u.chats.forEach(k => { const who = k.split('|')[1]; people.add(who); tabs[D.DIRECTORS.some(d => d.id === who) ? 'directors' : 'crews'] = true; });
+    u.trades.forEach(id => { const x = v.trades.find(y => y.id === id); if (x) { teams.add(x.from === ME ? x.to : x.from); tabs.casts = true; } });
+    return { people, teams, tabs };
+  }
+  const listItem = (id, selected, pic, name, sub) => '<div class="item svelte-1vr6bv2' + (selected ? ' selected' : unreadNow.people.has(id) ? ' unread' : '') + '" data-dir="' + id + '">' + pic + '<div class="name-and-genre svelte-1vr6bv2">' + esc(name.toUpperCase()) + sub + '</div></div>';
   const portraitImg = name => '<img class="svelte-1vr6bv2" src="' + avatar(name) + '" alt="">';
   const opt = (val, text, sel) => '<option value="' + esc(val) + '"' + (sel ? ' selected' : '') + '>' + esc(text) + '</option>';
 
   function shopping(v) {
     const owned = mine(v);
-    const waiting = v.trades.filter(t => t.to === ME && t.status === 'pending').length;
+    unreadNow = unreadOf(v);
     const tabs = '<div class="tabs svelte-vrlvd6">' + [['directors', 'DIRECTORS'], ['casts', 'CASTS'], ['crews', 'CREWS']].map(t =>
-      '<button class="svelte-vrlvd6' + (ui.tab === t[0] ? ' selected' : '') + '" data-tab="' + t[0] + '">' + t[1] + (t[0] === 'casts' && waiting ? ' <b class="dot">●</b>' : '') + '</button>').join('') + '</div>';
+      '<button class="svelte-vrlvd6' + (ui.tab === t[0] ? ' selected' : unreadNow.tabs[t[0]] ? ' unread' : '') + '" data-tab="' + t[0] + '">' + t[1] + '</button>').join('') + '</div>';
     const body = ui.tab === 'directors' ? directorsTab(v, owned) : ui.tab === 'crews' ? crewTab(v, owned) : castTab(v, owned);
     const films = owned.map(sc => filmCard(sc, v, crewLine(sc, v))).join('');
     return head(v) + '<div class="wrapper svelte-kb658v"><div class="talent svelte-kb658v">' + tabs + body + '</div><div class="scripts-wrapper svelte-kb658v"><div class="scripts svelte-kb658v">' + films + '</div></div></div>' +
@@ -544,8 +560,9 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
     if (typing && !r.t) r.t = setTimeout(() => { r.t = null; r.n++; render(); }, window.__hollywoodFast ? 60 : THINK_MS);
     return { shown: msgs.slice(0, r.n), typing };
   }
-  function chatBox(c, id, key, msgs, imgUrl) {
+  function chatBox(c, id, key, msgs, imgUrl, look) {
     const r = revealed(key, msgs);
+    if (!r.typing && look) ui.looking = ui.looking.concat(look);                       // what is on screen now, for markSeen()
     const bubble = (m, i) => {
       const f = isFresh('msg:' + key + ':' + i) ? ' fresh' : '';
       return m.from === 'you' ? '<div class="row you ' + c + '"><div class="you ' + c + f + '">' + m.html + '</div></div>'
@@ -580,7 +597,7 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
     return '<div class="stats-wrap"><div class="stats" style="display:flex;gap:14px;align-items:center"><div class="portrait"><img src="' + avatar(d.name) + '" alt=""></div><div style="font-size:.8em;line-height:1.9">NAME: ' + esc(d.name.toUpperCase()) + '<br>PREFERRED GENRES: ' + d.genres.map(g => glyph(g)).join('') + '<br>CONFIDENCE: <span class="conf"><i style="left:' + (100 - rel) / 2 + '%;width:' + rel + '%"></i></span></div></div>' +
       '<div class="log offers"><div style="font-size:.85em;margin-bottom:6px">OFFERS</div>' + (offers.length ? offers.slice(-6).map(o => '<div class="item svelte-y6m2mr" style="display:flex;gap:6px;font-size:.78em;margin:3px 0"><span class="team"><span class="chip" style="background:' + teamOf(o.team).hex + ';padding:1px 5px">' + tglyph(o.team) + '</span></span><span style="flex:1;overflow:hidden;white-space:nowrap;color:#777">' + '.'.repeat(40) + '</span><span class="amt">$' + o.amt + 'M' + (o.equity ? ' + ' + o.equity / 10 + 'sh' : '') + '</span></div>').join('') : '<div style="font-size:.78em;color:#888">NO OFFERS YET</div>') +
       (signed ? '<div style="font-size:.78em;margin-top:6px">ACCEPTED</div>' : '') + '</div></div>' +
-      chatBox(C, 'chat', 'dir:' + key + ':' + sel, msgs, avatar(d.name)) +
+      chatBox(C, 'chat', 'dir:' + key + ':' + sel, msgs, avatar(d.name), sel ? [key + '|' + sel] : []) +
       (sel ? '<div class="chat ' + C + ' offerwrap"><div class="row you offer ' + C + '">Will you direct <select class="' + C + '" data-keep="ofilm" id="ofilm">' + owned.map(f => opt(f.id, f.title + (f.director ? ' (signed)' : ''), f.id === sel)).join('') + '</select> for $<input class="' + C + '" id="oamt" data-keep="oamt" type="number" min="1" max="999" placeholder="AMT" value="' + (ui.oamt || '') + '">M and <select class="equity ' + C + '" id="oeq" data-keep="oeq">' +
         Array.from({ length: v.config.maxShares + 1 }, (_, i) => opt(i * 10, String(i), String(ui.oeq || 0) === String(i * 10))).join('') + '</select> shares? <button class="' + C + '" id="offer" ' + (sc && sc.director || slot.slotsLeft < 1 ? 'disabled' : '') + '>OFFER</button>' + (lastCounter ? ' <button id="acceptc">ACCEPT ' + m$(lastCounter.amt) + '</button>' : '') + '</div></div>' : '');
   }
@@ -604,7 +621,7 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
     const done = taken === ME;
     return '<div style="display:flex;gap:14px;align-items:center"><div class="portrait"><img src="' + avatar(c.name) + '" alt=""></div><div><div class="title-font" style="font-size:1.6em">' + esc(c.name.toUpperCase()) + '</div>' +
       '<div style="font-size:.8em;margin-top:6px">' + HEX + ' ' + (c.rating / 10) + (taken != null && !done ? ' &nbsp; HIRED BY ' + esc(teamOf(taken).name.toUpperCase()) : done ? ' &nbsp; HIRED' : '') + '</div></div></div>' +
-      chatBox(C, 'chat', 'crew:' + key, msgs, avatar(c.name)) +
+      chatBox(C, 'chat', 'crew:' + key, msgs, avatar(c.name), sel ? [key] : []) +
       (sel && !done && taken == null ? '<div class="chat ' + C + ' offerwrap"><div class="row you offer ' + C + '">Will you crew <select class="' + C + '" id="hfilm" data-keep="hfilm">' + films.map(f => opt(f.id, f.title, f.id === sel)).join('') + '</select> for $<input class="' + C + '" id="hamt" data-keep="hamt" type="number" min="1" max="999" placeholder="AMT" value="' + (ui.hamt || '') + '">M? <button class="' + C + '" id="hire">OFFER</button>' + (lastCounter ? ' <button id="acceptcrew">ACCEPT ' + m$(lastCounter.amt) + '</button>' : '') + '</div></div>' : '');
   }
 
@@ -612,8 +629,7 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
   function castTab(v, owned) {
     if (ui.tradeTeam == null || ui.tradeTeam === ME) ui.tradeTeam = v.teams.find(t => t.id !== ME).id;
     const list = v.teams.filter(t => t.id !== ME).map(t => {
-      const n = v.trades.filter(x => x.to === ME && x.from === t.id && x.status === 'pending').length;
-      return '<div class="item svelte-1vr6bv2' + (ui.tradeTeam === t.id ? ' selected' : '') + '" data-tteam="' + t.id + '"><div class="team-ico" style="background:' + teamOf(t.id).hex + '">' + tglyph(t.id) + '</div><div class="name-and-genre svelte-1vr6bv2">' + esc(teamOf(t.id).name.toUpperCase()) + (n ? ' <b class="dot">●</b>' : '') + '</div></div>';
+      return '<div class="item svelte-1vr6bv2' + (ui.tradeTeam === t.id ? ' selected' : unreadNow.teams.has(t.id) ? ' unread' : '') + '" data-tteam="' + t.id + '"><div class="team-ico" style="background:' + teamOf(t.id).hex + '">' + tglyph(t.id) + '</div><div class="name-and-genre svelte-1vr6bv2">' + esc(teamOf(t.id).name.toUpperCase()) + '</div></div>';
     }).join('');
     return '<div class="shopwrap"><div class="list-col">' + list + '</div><div class="detail-col">' + castDetail(v, owned) + '</div></div>';
   }
@@ -633,15 +649,15 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
     const pickGive = me.cast.indexOf(ui.give) >= 0 ? ui.give : '', pickWant = o.cast.indexOf(ui.want) >= 0 ? ui.want : '';
     const dir = ui.cashDir === 'ask' ? 'ask' : 'pay';
     const castItem = (id, mineSide) => {
-      const c = D.CAST.find(x => x.id === id), onFilm = v.scripts.find(f => f.cast === id), on = (mineSide ? pickGive : pickWant) === id;
-      return '<div class="cast-item svelte-lejji6' + (on ? ' on' : '') + '">' + (mineSide ? '' : '<span class="arrow" data-tpick="want:' + id + '" style="left:-26px">←</span>') + esc(c.name.toUpperCase()) +
+      const c = D.CAST.find(x => x.id === id), onFilm = v.scripts.find(f => f.cast === id);
+      return '<div class="cast-item svelte-lejji6">' + (mineSide ? '' : '<span class="arrow" data-tpick="want:' + id + '" style="left:-26px">←</span>') + esc(c.name.toUpperCase()) +
         '<div class="gl">' + c.goodGenres.map(g => glyph(g)).join('') + '<span style="opacity:.55">−</span>' + c.badGenres.map(g => glyph(g)).join('') + '</div>' +
         (onFilm && mineSide ? '<div style="font-size:.8em;opacity:.7">' + esc(onFilm.title) + '</div>' : '') + (mineSide ? '<span class="arrow" data-tpick="give:' + id + '" style="right:-26px">→</span>' : '') + '</div>';
     };
     return '<div class="title-font" style="font-size:1.4em;margin-bottom:8px">' + esc(teamOf(o.id).name.toUpperCase()) + '</div>' +
       '<div class="cast-container svelte-lejji6" style="display:flex;gap:100px;justify-content:center"><div class="cast-list svelte-lejji6"><div class="center" style="font-size:.8em;margin-bottom:6px">YOUR CAST</div>' + me.cast.map(id => castItem(id, true)).join('') + '</div>' +
       '<div class="cast-list svelte-lejji6"><div class="center" style="font-size:.8em;margin-bottom:6px">THEIR CAST</div>' + o.cast.map(id => castItem(id, false)).join('') + '</div></div>' +
-      chatBox(C, 'tchat', 'trade:' + o.id, msgs, D.TEAM_ICONS[o.colorId] || avatar(o.name)) +
+      chatBox(C, 'tchat', 'trade:' + o.id, msgs, D.TEAM_ICONS[o.colorId] || avatar(o.name), v.trades.filter(x => (x.from === ME && x.to === o.id) || (x.from === o.id && x.to === ME)).map(x => 't' + x.id)) +
       '<div class="chat ' + C + ' offerwrap"><div class="row you offer ' + C + '">Will you trade <select class="' + C + '" id="tgive" data-keep="tgive">' + opt('', 'NOBODY', !pickGive) + me.cast.map(id => opt(id, D.CAST.find(x => x.id === id).name.toUpperCase(), id === pickGive)).join('') + '</select> for ' +
       '<select class="' + C + '" id="twant" data-keep="twant">' + opt('', 'NOBODY', !pickWant) + o.cast.map(id => opt(id, D.CAST.find(x => x.id === id).name.toUpperCase(), id === pickWant)).join('') + '</select> and ' +
       '<select class="' + C + '" id="tdir" data-keep="tdir">' + opt('pay', 'I pay', dir === 'pay') + opt('ask', 'you pay', dir === 'ask') + '</select> $<input class="' + C + '" id="tcash" data-keep="tcash" type="number" min="0" max="999" placeholder="0" value="' + (ui.tcash || '') + '">M? ' +

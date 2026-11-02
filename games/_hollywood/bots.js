@@ -167,7 +167,7 @@
       if (best) {
         const j = jitter(s, team.id, 5);
         const amt = best.top ? best.top.amt + Math.round(2 + j * 4) : Math.round(best.v * (0.25 + j * 0.25));
-        const capped = Math.min(Math.max(1, amt), Math.floor(best.v));
+        const capped = Math.min(Math.max(1, amt), Math.floor(best.v), s.config.maxBid);                // 999 is the most anyone can bid on one movie
         if (!best.top || capped > best.top.amt) return { type: 'bid', scriptId: best.sc.id, amt: Math.max(1, capped) };
       }
     }

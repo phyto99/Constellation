@@ -54,7 +54,7 @@
     const humans = opts.humans || [0];
     const s = {
       v: 1, rng: (opts.seed == null ? 1 : opts.seed) >>> 0, config: cfg, phase: 'welcome', events: [], clock: 0,        // clock: ms into the auction
-      teams: D.TEAMS.slice(0, cfg.teams).map((t, i) => ({ id: i, colorId: t.id, name: t.name + ' Studio', human: humans.indexOf(i) >= 0, bids: cfg.bids, ready: false, cast: [], crew: [] })),
+      teams: D.TEAMS.slice(0, cfg.teams).map((t, i) => ({ id: i, colorId: t.id, name: t.name + ' Studio', human: humans.indexOf(i) >= 0, bids: cfg.bids, ready: false, cast: [], crew: [], seen: {} })),
       scripts: [], mystery: { bids: {}, resolved: false }, scottish: { bids: [] },
       directors: D.DIRECTORS.map(d => ({ id: d.id, slotsLeft: cfg.directorSlots })),
       castTeam: {}, crewTeam: {}, crewPaid: {}, loyal: {},     // talent id -> team index; what each crew member was paid; who has hired whom before
@@ -329,10 +329,11 @@
       if (counterOf != null) {
         const orig = s.trades.find(t => t.id === counterOf);
         if (!orig || orig.to !== team.id || orig.status !== 'pending') throw new Error('there is nothing to counter');
-        orig.status = 'countered';
+        orig.status = 'countered'; orig.rev = (orig.rev || 1) + 1; team.seen['t' + orig.id] = orig.rev;
       }
       const text = String(a.text || '').slice(0, 120);
-      s.trades.push({ id: ++s.tradeSeq, from: team.id, to: to.id, give, want, cash, text, reply: null, status: 'pending', counterOf, phase: s.phase });
+      s.trades.push({ id: ++s.tradeSeq, from: team.id, to: to.id, give, want, cash, text, reply: null, status: 'pending', counterOf, phase: s.phase, rev: 1 });
+      team.seen['t' + s.tradeSeq] = 1;
       news(s, team.id, (counterOf != null ? 'counters ' : 'offers ') + to.name + ': ' + castNames(give) + ' for ' + castNames(want) + (cash ? ', ' + (cash > 0 ? 'pays ' : 'asks ') + money(Math.abs(cash)) : ''));
       if (text) news(s, team.id, text, true);
     },
@@ -350,7 +351,7 @@
       t.want.forEach(id => moveCast(s, id, team, from));
       log(s, from.id, 'traded ' + castNames(t.give) + ' to team ' + team.colorId + ' for ' + castNames(t.want), -t.cash);       // FACT wording
       log(s, team.id, 'traded ' + castNames(t.want) + ' to team ' + from.colorId + ' for ' + castNames(t.give), t.cash);
-      t.status = 'accepted'; t.reply = String(a.text || '').slice(0, 120) || null;
+      t.status = 'accepted'; t.reply = String(a.text || '').slice(0, 120) || null; t.rev = (t.rev || 1) + 1; team.seen['t' + t.id] = t.rev;
       s.trades.forEach(u => { if (u.status === 'pending' && u.give.concat(u.want).some(id => moved.indexOf(id) >= 0)) u.status = 'void'; });
       news(s, team.id, 'agrees a trade with ' + from.name + ': ' + castNames(t.give) + ' for ' + castNames(t.want));
       if (t.reply) news(s, team.id, t.reply, true);
@@ -359,7 +360,7 @@
     tradeReject(s, team, a) {
       const t = openTrade(s, a.id);
       if (t.to !== team.id) throw new Error('that offer is not to you');
-      t.status = 'rejected'; t.reply = String(a.text || '').slice(0, 120) || null;
+      t.status = 'rejected'; t.reply = String(a.text || '').slice(0, 120) || null; t.rev = (t.rev || 1) + 1; team.seen['t' + t.id] = t.rev;
       news(s, team.id, 'turns down ' + s.teams[t.from].name);
       if (t.reply) news(s, team.id, t.reply, true);
     },
@@ -370,6 +371,14 @@
       t.status = 'withdrawn';
     },
 
+    // The team has looked at these: a negotiation by its key, a trade as t<id>. Clears what unread() reports, for every member of the team.
+    seen(s, team, a) {
+      (a.keys || []).forEach(k => {
+        if (s.negotiations[k] && k.indexOf(team.id + '|') === 0) team.seen[k] = s.negotiations[k].length;
+        else { const t = s.trades.find(x => 't' + x.id === k); if (t && (t.from === team.id || t.to === team.id)) team.seen[k] = t.rev || 1; }
+      });
+    },
+
     // A line for the ticker (the studios talk). Any time, any team.
     say(s, team, a) {
       const text = String(a.text || '').trim().slice(0, 100);
@@ -378,6 +387,15 @@
     },
   };
 
+  // What a team has not looked at yet: negotiations where a director or crew member has spoken since (a reply, a counter) and trades
+  // that were offered to it or answered by the other studio. `chats` are negotiation keys, `trades` are trade ids.
+  function unread(s, teamId) {
+    const seen = s.teams[teamId].seen || {};
+    return {
+      chats: Object.keys(s.negotiations).filter(k => k.indexOf(teamId + '|') === 0 && s.negotiations[k].slice(seen[k] || 0).some(m => m.from !== 'you')),
+      trades: s.trades.filter(x => (x.from === teamId || x.to === teamId) && x.status !== 'withdrawn' && x.status !== 'void' && (x.rev || 1) > (seen['t' + x.id] || 0)).map(x => x.id),
+    };
+  }
   function openTrade(s, id) {
     const t = s.trades.find(x => x.id === id);
     if (!t) throw new Error('no such offer');
@@ -767,5 +785,5 @@
   }
 
   return { directorAskFor, linesOf, init, act, advance, tick, isOpen, allClosed, auctionScripts, hiddenFrom, label, view, allReady, ratingOf, budgetOf, filmProfit, directorCut, teamProfit, standings, invariants,
-    quality, reliability, castNames, topBid, rankedBids, directorAsk, equityText, money, scriptById, ownedBy, castOf, crewOf, directorOf, marketingCost, buzzOf, isAssembly, isPreview, isRelease, seasonOf };
+    quality, reliability, castNames, topBid, rankedBids, directorAsk, equityText, money, unread, scriptById, ownedBy, castOf, crewOf, directorOf, marketingCost, buzzOf, isAssembly, isPreview, isRelease, seasonOf };
 });
