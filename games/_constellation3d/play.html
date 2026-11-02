@@ -10,7 +10,7 @@ body { background: #000; overflow: hidden; font-family: -apple-system, BlinkMacS
 #gameContainer { position: relative; width: 100vw; height: 100vh; }
 .panel { position: absolute; background: #000; border: 1px solid rgba(255,255,255,0.18); padding: 13px 15px; z-index: 100; }
 .panel-label { font-size: 9px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: rgba(255,255,255,0.28); margin-bottom: 11px; }
-#panelSettings { top: 16px; left: 16px; width: 234px; }
+#panelSettings { bottom: 16px; right: 16px; width: 234px; }
 .setting-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .setting-row:last-child { margin-bottom: 0; }
 .setting-name { font-size: 11px; color: rgba(255,255,255,0.5); white-space: nowrap; }
@@ -70,14 +70,22 @@ body:not(.placement-phase) #shipPicker { display: none; }
 #mapGallery { position: fixed; inset: 0; z-index: 600; background: #000; overflow: auto; padding: 20px 24px 40px; }
 #mapGalleryHead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
 #mapGalleryBody { --gal-ink: #fff; --gal-quiet: rgba(255,255,255,0.45); --gal-rule: rgba(255,255,255,0.18); --gal-strong: rgba(255,255,255,0.35); --gal-ground: #000; --gal-wash: rgba(255,255,255,0.08); }
-#scoreboard { position: absolute; top: 16px; left: 16px; width: 234px; background: #000; border: 1px solid rgba(255,255,255,0.22); padding: 13px 15px; z-index: 400; }
-.sb-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+#scoreboard { position: absolute; top: 16px; left: 16px; width: 260px; background: #000; border: 1px solid rgba(255,255,255,0.22); padding: 13px 15px; z-index: 400;
+  transform: translateX(calc(-100% - 32px)); transition: transform 0.35s ease; pointer-events: none; }
+#scoreboard.sb-shown { transform: translateX(0); pointer-events: auto; }
+.sb-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; gap: 8px; }
 #sbTitle { font-size: 15px; font-weight: 600; }
-#sbClose { background: transparent; border: 1px solid rgba(255,255,255,0.3); color: #fff; width: 20px; height: 20px; font-size: 13px; line-height: 1; cursor: pointer; }
-.sb-cols { display: flex; gap: 14px; font-size: 9px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: rgba(255,255,255,0.38); margin-bottom: 10px; }
-.sb-row { margin-bottom: 8px; }
+#sbCompact, #sbClose { background: transparent; border: 1px solid rgba(255,255,255,0.3); color: #fff; width: 20px; height: 20px; font-size: 13px; line-height: 1; cursor: pointer; flex: none; }
+#scoreboard.compact #sbCompact { background: rgba(255,255,255,0.15); }
+.sb-grid { display: grid; grid-template-columns: repeat(4, auto); column-gap: 16px; row-gap: 10px; align-items: start; }
+.sb-colhead { font-size: 9px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: rgba(255,255,255,0.38); white-space: nowrap; }
 .sb-total { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.1; }
-.sb-team { font-size: 9px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; }
+.sb-team { font-size: 9px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; margin-top: 2px; }
+.sb-num { font-size: 16px; font-weight: 300; font-variant-numeric: tabular-nums; color: #fff; padding-top: 2px; }
+/* compact: "just the colored part" - the Total+name column only, everything else in the grid hidden */
+#scoreboard.compact { width: auto; min-width: 90px; }
+#scoreboard.compact .sb-colhead, #scoreboard.compact .sb-num { display: none; }
+#scoreboard.compact .sb-grid { grid-template-columns: auto; }
 </style>
 </head>
 <body class="placement-phase">
@@ -96,9 +104,8 @@ body:not(.placement-phase) #shipPicker { display: none; }
   <div id="mapGalleryBody"></div>
 </div>
 <div id="scoreboard" hidden>
-  <div class="sb-head"><span id="sbTitle">Wins!</span><button id="sbClose" type="button">&times;</button></div>
-  <div class="sb-cols" id="sbCols"></div>
-  <div id="sbRows"></div>
+  <div class="sb-head"><span id="sbTitle">Wins!</span><button id="sbCompact" type="button" title="collapse to just the standings">&minus;</button><button id="sbClose" type="button" title="close">&times;</button></div>
+  <div class="sb-grid" id="sbGrid"></div>
 </div>
 <div id="shipPicker">
   <div class="panel-label" id="shipPickerLabel">Choose your ship</div>
@@ -371,7 +378,15 @@ SpaceStrategyGame.prototype.setShipClass=function(team,key){
   this.ships[team]=key;
   this.alloc[team]=Ships.defaultAlloc(key);                      // choosing a class puts its points where it likes them
   var look=Ships.CLASSES[key].look,ship=this.spaceships[team];
-  if(ship)ship.scale.set(look[0],look[1],look[2]);               // each class has its own silhouette on the board
+  if(ship){
+    ship.scale.set(look[0],look[1],look[2]);                     // each class has its own proportions on the board
+    var old=ship.geometry;ship.geometry=makeHullGeo(key);old.dispose();   // ...and now its own hull shape too
+    ship.userData.secondBlade.visible=(key==='athena');          // Athena alone carries the smaller stacked blade
+    if(key==='athena'){
+      var old2=ship.userData.secondBlade.geometry;
+      ship.userData.secondBlade.geometry=makeHullGeo('hermes');old2.dispose();
+    }
+  }
   this.refreshShipUI();
 };
 SpaceStrategyGame.prototype.setAlloc=function(team,alloc){
@@ -432,20 +447,37 @@ SpaceStrategyGame.prototype.refreshShipUI=function(){
   var btn=document.getElementById('launchBtn');
   btn.disabled=!key; btn.innerHTML=key?'LAUNCH GAME &rarr;':'CHOOSE A SHIP';
 };
+// c3d: one hull shape per class, not just a scaled copy of the same shape - from the recovered ship-picker
+// screenshot: Hermes is a single asymmetric swept blade, Demeter a wide near-symmetric double wing, Athena a
+// layered pair of deltas (a small secondary blade stacked under the main hull). Nose at +Z throughout, since
+// ship.lookAt(target) always orients it that way; each is still 5 verts/6 tris, same topology as the original
+// (nose, a 3-point mid ring, one tail keel vertex), so only the proportions differ.
+var SHIP_HULLS={
+  hermes:[0,0,3, -0.4,-0.3,-0.8, 1.7,-0.25,-0.5, 0.25,0.95,-0.9, 0,-1,-1],
+  athena:[0,0,2.7, -1.1,-0.3,-0.9, 1.1,-0.3,-0.9, 0,0.55,-1.1, 0,-1,-0.8],
+  demeter:[0,0,2.2, -2.2,-0.15,-0.4, 2.2,-0.15,-0.4, 0,0.5,-0.6, 0,-0.5,-0.6],
+};
+var SHIP_IDX=[0,1,2,0,2,3,0,3,1,1,4,2,2,4,3,3,4,1];
+function makeHullGeo(key){
+  var geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(SHIP_HULLS[key]||SHIP_HULLS.hermes),3));
+  geo.setIndex(SHIP_IDX);geo.computeVertexNormals();
+  return geo;
+}
 SpaceStrategyGame.prototype.createSpaceships=function(){
   var self=this;
   ['cyan','magenta','lime'].forEach(function(team){
     var tc=self.teamHex(team);
-    var geo=new THREE.BufferGeometry();
-    var v=new Float32Array([0,0,3,-1,-.5,-1,1,-.5,-1,0,.8,-1,0,-1,-1]);
-    geo.setAttribute('position',new THREE.BufferAttribute(v,3));
-    geo.setIndex([0,1,2,0,2,3,0,3,1,1,4,2,2,4,3,3,4,1]); geo.computeVertexNormals();
-    var ship=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:0xcccccc}));
+    var ship=new THREE.Mesh(makeHullGeo('hermes'),new THREE.MeshBasicMaterial({color:0xcccccc}));
     var dot=new THREE.Mesh(new THREE.SphereGeometry(.22,6,4),new THREE.MeshBasicMaterial({color:tc}));
     dot.position.set(0,.7,0); ship.add(dot);
+    // Athena's second, smaller blade (stacked beneath/behind the main hull) - hidden until that class is chosen
+    var second=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshBasicMaterial({color:0xcccccc}));
+    second.visible=false; second.position.set(0,-0.35,-0.5); second.scale.setScalar(0.55); ship.add(second);
+    ship.userData.secondBlade=second;
     ship.visible=false;
     // moveCancelId: cancellation token for mid-flight redirection
-    ship.userData={team:team,currentNode:-1,path:[],moving:false,teleportTarget:null,moveCancelId:0};
+    ship.userData.team=team;ship.userData.currentNode=-1;ship.userData.path=[];ship.userData.moving=false;ship.userData.teleportTarget=null;ship.userData.moveCancelId=0;
     self.scene.add(ship); self.spaceships[team]=ship;
   });
 };
@@ -714,25 +746,41 @@ SpaceStrategyGame.prototype.scoreGraph=function(){
     owner:function(id){return self.nodeStates[id]||null;},hq:hq};
 };
 SpaceStrategyGame.prototype.scoreTable=function(){return Scoring.table(this.scoreGraph(),['cyan','magenta','lime']);};
+// c3d: the full breakdown (Total/Distance/Number/HQ per team) is read off the recovered c3d_win.png - every row there
+// does carry a number per column, not just the Total. Compact mode ("just the colored part": the user's own words)
+// keeps the same grid and hides everything but the Total+team-name column, so switching never rebuilds the DOM.
 SpaceStrategyGame.prototype.showScoreboard=function(){
   var rows=this.scoreTable(),winner=Scoring.winner(rows),self=this;
   document.getElementById('sbTitle').textContent=winner?winner.toUpperCase()+' Wins!':'Draw';
   document.getElementById('sbTitle').style.color=winner?'#'+new THREE.Color(this.teamHex(winner)).getHexString():'#fff';
-  var cols=document.getElementById('sbCols');
-  while(cols.firstChild)cols.removeChild(cols.firstChild);
-  Scoring.COLUMNS.forEach(function(c){var e=document.createElement('span');e.textContent=c[1];cols.appendChild(e);});
-  var box=document.getElementById('sbRows');
-  while(box.firstChild)box.removeChild(box.firstChild);
+  var grid=document.getElementById('sbGrid');
+  while(grid.firstChild)grid.removeChild(grid.firstChild);
+  Scoring.COLUMNS.forEach(function(c){var e=document.createElement('div');e.className='sb-colhead';e.textContent=c[1];grid.appendChild(e);});
   rows.forEach(function(r){
-    var row=document.createElement('div');row.className='sb-row';
-    var hex='#'+new THREE.Color(self.teamHex(r.team)).getHexString();
-    var total=document.createElement('div');total.className='sb-total';total.style.color=hex;total.textContent=r.total;row.appendChild(total);
-    var lbl=document.createElement('div');lbl.className='sb-team';lbl.style.color=hex;lbl.textContent=r.team.toUpperCase();row.appendChild(lbl);
-    box.appendChild(row);
+    Scoring.COLUMNS.forEach(function(c,i){
+      var hex='#'+new THREE.Color(self.teamHex(r.team)).getHexString();
+      if(i===0){
+        var cell=document.createElement('div');
+        var total=document.createElement('div');total.className='sb-total';total.style.color=hex;total.textContent=r[c[0]];cell.appendChild(total);
+        var lbl=document.createElement('div');lbl.className='sb-team';lbl.style.color=hex;lbl.textContent=r.team.toUpperCase();cell.appendChild(lbl);
+        grid.appendChild(cell);
+      } else {
+        var num=document.createElement('div');num.className='sb-num';num.textContent=r[c[0]];grid.appendChild(num);
+      }
+    });
   });
-  document.getElementById('scoreboard').hidden=false;
+  var el=document.getElementById('scoreboard');
+  el.hidden=false;
+  requestAnimationFrame(function(){el.classList.add('sb-shown');});
 };
-SpaceStrategyGame.prototype.hideScoreboard=function(){document.getElementById('scoreboard').hidden=true;};
+SpaceStrategyGame.prototype.hideScoreboard=function(){
+  var el=document.getElementById('scoreboard');
+  el.classList.remove('sb-shown');
+  setTimeout(function(){if(!el.classList.contains('sb-shown'))el.hidden=true;},400);
+};
+SpaceStrategyGame.prototype.toggleScoreboardCompact=function(c){
+  document.getElementById('scoreboard').classList.toggle('compact',c===undefined?undefined:!!c);
+};
 //-- POWERS (the Space key). Hermes: cascade. Athena: nova. Demeter: none yet. A power that could do nothing says so and keeps your stars.
 SpaceStrategyGame.prototype.usePower=function(){return this.usePowerForTeam(this.currentTeam);};
 SpaceStrategyGame.prototype.usePowerForTeam=function(team){        // true if the power fired
@@ -809,24 +857,35 @@ SpaceStrategyGame.prototype.updateNovas=function(dtMs){
     if(p>=1){this.scene.remove(n.mesh);this._novas.splice(i,1);}
   }
 };
+// c3d: the cascade spark is a flat, jagged, irregular starburst (6-9 uneven spikes, camera-facing, slowly spinning
+// in its own plane) rather than a tumbling solid - from a recovered gameplay recording of the real "Cascader" in
+// motion: each one reads as a spiky, asymmetric burst, not a smooth glow or a clean regular star. No two look quite
+// alike (the spike count and lengths are randomised fresh per spawn) for the same reason real sparks never repeat.
+function makeBurstGeo(){
+  var n=6+Math.floor(Math.random()*4),pos=[0,0,0],idx=[];
+  for(var i=0;i<n;i++){
+    var aOuter=(i/n)*Math.PI*2+(Math.random()-0.5)*0.35,aInner=aOuter+Math.PI/n+(Math.random()-0.5)*0.2;
+    var rOuter=0.45+Math.random()*0.55,rInner=0.06+Math.random()*0.1;
+    pos.push(Math.cos(aOuter)*rOuter,Math.sin(aOuter)*rOuter,0, Math.cos(aInner)*rInner,Math.sin(aInner)*rInner,0);
+  }
+  for(var i=0;i<n*2;i++)idx.push(0,1+i,1+((i+1)%(n*2)));
+  var geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(pos),3));
+  geo.setIndex(idx);
+  return geo;
+}
 SpaceStrategyGame.prototype.spawnCascadeFront=function(fromId,toId,team,depth,maxDepth){
   depth=depth||1;maxDepth=maxDepth||2;
   var p1=this.nodes[fromId].position,p2=this.nodes[toId].position;
   var dist=p1.distanceTo(p2),travelTime=dist/SHIP_SPEED*1000;
-  var geo=new THREE.BufferGeometry();
-  var r=function(s){return(Math.random()-0.5)*s;},base=0.55;
-  var verts=new Float32Array([0,base+r(.18),r(.12),-base*.6+r(.1),r(.18),-base*.3+r(.1),base*.6+r(.1),r(.18),-base*.3+r(.1),r(.08),-base*.4+r(.1),base*.5+r(.1),r(.08),-base*.35+r(.1),-base*.55+r(.1)]);
-  geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
-  geo.setIndex([0,1,2,0,2,3,0,3,1,0,1,4,0,4,2,1,3,4,2,4,3]);geo.computeVertexNormals();
   var coreMat=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:1.0,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,depthWrite:false});
-  var core=new THREE.Mesh(geo,coreMat);
+  var core=new THREE.Mesh(makeBurstGeo(),coreMat);core.userData.spin=(Math.random()-0.5)*0.006;core.scale.setScalar(1.3);
   var haloGeo=new THREE.PlaneGeometry(2.0,2.0);
   var haloMat=new THREE.MeshBasicMaterial({map:CIRCLE_TEX,color:this.teamHex(team),transparent:true,depthWrite:false,side:THREE.DoubleSide,opacity:0.4,blending:THREE.AdditiveBlending});
   var halo=new THREE.Mesh(haloGeo,haloMat);core.add(halo);core.userData.halo=halo;
   var group=new THREE.Group();group.add(core);group.position.copy(p1);group.renderOrder=5;
-  core.rotation.set(Math.random()*Math.PI*2,Math.random()*Math.PI*2,Math.random()*Math.PI*2);
   this.scene.add(group);
-  this._cascadeFronts.push({fromId:fromId,toId:toId,progress:0,travelTime:travelTime,mesh:group,core:core,team:team,depth:depth,maxDepth:maxDepth});
+  this._cascadeFronts.push({fromId:fromId,toId:toId,progress:0,travelTime:travelTime,mesh:group,core:core,team:team,depth:depth,maxDepth:maxDepth,spin:Math.random()*Math.PI*2});
 };
 SpaceStrategyGame.prototype.updateCascade=function(dtMs){
   if(!this._cascadeFronts.length)return;
@@ -836,7 +895,12 @@ SpaceStrategyGame.prototype.updateCascade=function(dtMs){
     f.progress+=dtMs/f.travelTime;var t=Math.min(f.progress,1);
     var p1=this.nodes[f.fromId].position,p2=this.nodes[f.toId].position;
     f.mesh.position.lerpVectors(p1,p2,t);
-    if(f.core){f.core.rotation.x+=dtMs*0.003;f.core.rotation.y+=dtMs*0.002;var fadeAlpha=t>0.75?1.0-(t-0.75)/0.25:1.0;f.core.material.opacity=fadeAlpha;var sc=t<0.2?t/0.2:(t>0.8?1.0-(t-0.8)/0.2:1.0);f.mesh.scale.setScalar(0.4+sc*0.8);if(f.core.userData.halo){f.core.userData.halo.quaternion.copy(self._camQuat);f.core.userData.halo.material.opacity=0.42*fadeAlpha;}}
+    if(f.core){
+      f.spin+=f.core.userData.spin*dtMs;f.core.quaternion.copy(self._camQuat);f.core.rotateZ(f.spin);       // flat and camera-facing, spinning in its own plane
+      var fadeAlpha=t>0.75?1.0-(t-0.75)/0.25:1.0;f.core.material.opacity=fadeAlpha;
+      var sc=t<0.2?t/0.2:(t>0.8?1.0-(t-0.8)/0.2:1.0);f.mesh.scale.setScalar(0.4+sc*0.8);
+      if(f.core.userData.halo){f.core.userData.halo.quaternion.copy(self._camQuat);f.core.userData.halo.material.opacity=0.42*fadeAlpha;}
+    }
     if(f.progress>=1){
       completed.push(i);var toId=f.toId;
       if(!(toId in this._cascadeVisited)){
@@ -915,6 +979,7 @@ SpaceStrategyGame.prototype.setupControls=function(){
   });
   document.getElementById('launchBtn').addEventListener('click',function(){self.startGame();});
   document.getElementById('sbClose').addEventListener('click',function(){self.hideScoreboard();});
+  document.getElementById('sbCompact').addEventListener('click',function(){self.toggleScoreboardCompact();});
   var isDragging=false,prev={x:0,y:0};
   this.renderer.domElement.addEventListener('mousedown',function(e){isDragging=true;self._wasDragging=false;prev={x:e.clientX,y:e.clientY};});
   document.addEventListener('mousemove',function(e){
@@ -979,11 +1044,11 @@ SpaceStrategyGame.prototype.animate=function(){
 var game;
 window.addEventListener('load',function(){
   var C=window.Cmap3d,q=new URLSearchParams(location.search),hash=location.hash.indexOf('#map=')===0?location.hash.slice(5):null,place=q.has('place');
-  var spec=q.get('map')||q.get('model'),say=function(t){document.getElementById('placementInstruction').textContent=t;};
+  var spec=q.get('map')||q.get('model'),say=function(t,html){document.getElementById('placementInstruction')[html?'innerHTML':'textContent']=t;};
   var random='cloud~'+Math.floor(Math.random()*1e6)+'~450';
   var lib=window.C3D_LIBRARY,pool=lib&&window.Gallery?lib.catalogue.entries.filter(window.Gallery.featured):[];
   var starter=pool.length?'lib:'+pool[Math.floor(Math.random()*pool.length)].id:random;
-  say('Loading map…');
+  say('Please wait for the simulation to begin.<br>You are team <b style="color:cyan">CYAN</b>.',true);
   var wanted=hash?Promise.resolve().then(function(){return C.decodeMap(hash);}):C.load(spec||starter,{library:lib,base:location.href,seed:+q.get('seed')||1,nodes:+q.get('nodes')||undefined,fill:q.get('fill')||undefined});
   wanted.catch(function(err){
     window.__c3dNote='Could not load that map ('+err.message+'). Playing a random one.';
