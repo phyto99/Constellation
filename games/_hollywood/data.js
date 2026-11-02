@@ -55,12 +55,13 @@
     // and the page's "timers off") opens every movie at once and never closes one by itself.
     //   totalMs   (open auction) the bidding time, shared out over the movies: one is announced every totalMs / count;
     //             (mystery auction) how long the auction lasts. Its hexagons are all there from the start, nothing is scheduled to appear.
-    //   windowMs  (open auction) how long a movie stays open after it was announced or last bid on. Any bid refills it.
+    //   windowMs  (open auction) how long a movie stays open after it was announced: the most its timer can ever hold.
+    //   incrementMs (open auction) what a bid adds to the time left on that movie's timer (capped at windowMs). It does not restart it.
     //   The mystery auction ends when the clock runs out or everyone has bid; the best bid gets the best movie.
     timing: {
       paced: false,
       mystery:  { totalMs: 40000 },                     // one hexagon per team, all shown at the start; 40s, or until everyone has bid
-      scottish: { totalMs: 100000, windowMs: 9000 },    // 20 movies: one every 5s, each open at least 9s
+      scottish: { totalMs: 100000, windowMs: 9000, incrementMs: 3000 },    // 20 movies: one every 5s, each open 9s; a bid adds 3s
     },
     directorSlots: 2,            // films one director will take on in total (INVENTED)
     maxShares: 5,                // 1 share = 10% of revenue (FACT: equity/10 "shares"); the cap is INVENTED

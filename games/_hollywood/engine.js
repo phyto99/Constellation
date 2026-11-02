@@ -513,9 +513,10 @@
     const spacing = list.length ? a.totalMs / list.length : 0;
     list.forEach((sc, i) => { sc.lot = kind; sc.closed = false; sc.opensAt = paced ? Math.round(i * spacing) : 0; sc.deadline = paced ? sc.opensAt + a.windowMs : null; });
   }
-  function refill(s, sc) {                                      // a bid sends the timer back to full (the open auction)
+  function refill(s, sc) {                                      // a bid adds the increment to the time left, never past a full window (the open auction)
     if (!s.config.timing.paced) return;
-    sc.deadline = s.clock + s.config.timing.scottish.windowMs;
+    const a = s.config.timing.scottish;
+    sc.deadline = Math.min(Math.max(sc.deadline, s.clock) + a.incrementMs, s.clock + a.windowMs);
     s.events.push({ type: 'timer', scriptId: sc.id });
   }
   const allBid = s => s.teams.every(t => s.mystery.bids[t.id] != null);

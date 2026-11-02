@@ -61,7 +61,7 @@ img.svelte-17yvi75 { vertical-align:middle; }
 .hexs.fresh { animation:fadeIn .9s ease both; animation-delay:var(--d, 0s); }
 @keyframes fadeIn { from { opacity:0; } to { opacity:1; } }
 .auction .mybox { min-height:84px; display:flex; flex-direction:column; align-items:center; gap:6px; }
-.auction input.svelte-1j8xc5h { border:0; border-bottom:1px solid #fff; border-radius:0; width:130px; padding:6px 0; }   /* TYPE BID: the plain underline */
+.auction input.svelte-1j8xc5h { border:1px solid #767676; border-radius:0; width:130px; padding:6px 8px; background:#000; }   /* TYPE BID: a plain box, the browser's own border */
 .confirmed.svelte-1j8xc5h:not(.fresh) { animation:none; opacity:.6; transform:translateY(-15px); }
 .results .rwrap.fresh { animation:fadeIn .9s ease both; animation-delay:var(--d, 0s); }
 .results .bid.svelte-1nlw3im { display:flex; align-items:center; justify-content:center; gap:5px; height:26px; margin-top:6px; }
@@ -81,7 +81,8 @@ img.svelte-17yvi75 { vertical-align:middle; }
 .timer.svelte-1pd0inp { box-shadow:0 0 6px rgba(255,255,255,.6); }
 .chat .row .them:not(.fresh), .chat .row .you:not(.fresh) { animation:none !important; }
 /* the original's card is nowrap and clips what overflows it, so an inline box falls off the right edge: put it on its own line under the card */
-.script.svelte-1cwgam3 input.svelte-1pd0inp { display:block; border:0; border-bottom:1px solid #fff; border-radius:0; padding:4px 0; width:130px; margin:10px 0 10px 25px; background:none; }
+/* TYPE BID: a plain box (the browser's own border), the width of a bid block and flush with them, under the card */
+.script.svelte-1cwgam3 input.svelte-1pd0inp { display:block; box-sizing:border-box; width:calc(20% - 5px); margin:10px 0; padding:2px 3px; border:1px solid #767676; border-radius:0; background:#000; color:#fff; font-size:.72em; }
 .script.svelte-1cwgam3 input.svelte-1pd0inp:focus { outline:none; }
 
 /* talent: lists, chat, offer rows */
@@ -660,11 +661,11 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
       (open && !locked ? '<div class="options">' + items.map(i => '<div class="option" data-ddpick="' + id + '|' + esc(i.id) + '">' + esc(i.label) + '</div>').join('') + '</div>' : '') + '</div>';
   }
   function assembler(sc, v) {
-    const hex = teamOf(ME).hex, cast = H.castOf(v, sc), crew = H.crewOf(v, sc), dir = H.directorOf(v, sc);
+    const cast = H.castOf(v, sc), crew = H.crewOf(v, sc), dir = H.directorOf(v, sc);
     const lvl = ui.mk[sc.id] == null ? 0 : ui.mk[sc.id];
     const castItems = [{ id: '', label: 'STUDIO (-50)' }].concat(v.teams[ME].cast.map(id => { const c = D.CAST.find(x => x.id === id); return { id, label: c.name.toUpperCase() + ' (' + (c.goodGenres.indexOf(sc.genre) >= 0 ? '+25' : c.badGenres.indexOf(sc.genre) >= 0 ? '-25' : '0') + ')' }; }));
     const crewItems = [{ id: '', label: 'STUDIO (-50)' }].concat(v.teams[ME].crew.map(id => { const c = D.CREW.find(x => x.id === id); return { id, label: c.name.toUpperCase() + ' (+' + c.rating + ')' }; }));
-    const pills = dropdown('d|' + sc.id, dir ? dir.name.toUpperCase() : 'DIRECTOR', [], hex, true) + dropdown('c|' + sc.id, cast ? cast.name.toUpperCase() : 'CAST', castItems, hex) + dropdown('w|' + sc.id, crew ? crew.name.toUpperCase() : 'CREW', crewItems, hex);
+    const pills = dropdown('d|' + sc.id, dir ? dir.name.toUpperCase() : 'DIRECTOR', [], '#000', true) + dropdown('c|' + sc.id, cast ? cast.name.toUpperCase() : 'CAST', castItems, '#000') + dropdown('w|' + sc.id, crew ? crew.name.toUpperCase() : 'CREW', crewItems, '#000');
     return '<div class="asm-script"><div style="flex:1 1 380px;min-width:0">' + filmCard(sc, v, '<div class="pills">' + pills + '</div>', true) + '</div>' +
       '<div class="marketing"><div class="center" style="font-size:.85em;margin-bottom:6px">MARKETING</div>' + v.config.marketing.map((c, i) =>
         '<div class="mk-row">' + BOLT + ' ' + i + ' <input type="radio" name="mk-' + sc.id + '" id="mk-' + sc.id + '-' + i + '"' + (lvl === i ? ' checked' : '') + ' data-mk="' + sc.id + '|' + i + '"><label for="mk-' + sc.id + '-' + i + '">' + m$(c) + '</label></div>').join('') + '</div>' +
