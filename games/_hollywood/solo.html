@@ -23,7 +23,7 @@ input[type=number]::-webkit-inner-spin-button { -webkit-appearance:none; margin:
 select, select option { color:#fff; background:#000; }
 /* the genre icons: the original's img (17px, nudged down 2px), a little smaller where they sit in a line of text or a pill */
 img.svelte-17yvi75 { vertical-align:middle; }
-.stats-line img.svelte-17yvi75, .detail.svelte-1pd0inp img.svelte-17yvi75, .stats img.svelte-17yvi75, .node img.svelte-17yvi75 { width:15px; }
+.stats-line img.svelte-17yvi75, .detail.svelte-1pd0inp img.svelte-17yvi75, .stats img.svelte-17yvi75 { width:15px; }
 #app { min-height:100vh; display:flex; flex-direction:column; }
 .bar { display:flex; justify-content:space-between; align-items:center; padding:10px 18px; font-size:.8em; border-bottom:.75px solid #333; }
 .bar .logo svg { width:20px; height:20px; display:block; }
@@ -148,13 +148,9 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
 .asm-script .pills .dd { margin:0; }
 
 /* the season ring */
-.ringwrap { position:relative; width:min(860px,100%); height:520px; margin:0 auto; }
-.ringwrap canvas { position:absolute; inset:0; width:100%; height:100%; }
-.node { position:absolute; transform:translate(-50%,-50%); text-align:center; font-size:15px; line-height:1.15; pointer-events:none; white-space:nowrap; text-shadow:0 0 6px #000, 0 0 3px #000; }
-.node .nt { letter-spacing:.5px; max-width:230px; overflow:hidden; text-overflow:ellipsis; }
-.node img.svelte-17yvi75 { width:20px; margin-right:4px; }
-.node.dead { color:#7a7a7a; }
-.side { position:absolute; left:0; top:20px; width:230px; }
+.ringwrap { position:relative; width:100vw; margin-left:calc(50% - 50vw); }
+.ringwrap canvas { display:block; }
+.side { position:absolute; left:18px; top:20px; width:230px; z-index:1; }
 .side .type { background:#fff; height:34px; margin:6px 0 14px; position:relative; }
 .side .type svg { position:absolute; right:6px; top:6px; width:22px; height:22px; fill:#000; }
 .headline { font-family:HerbusBold, Righteous, sans-serif; font-size:1.7em; line-height:1.3; letter-spacing:3px; margin:10px 0; text-transform:uppercase; }
@@ -242,6 +238,7 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
   let ui = {};
   let timer = null;                               // { end, total }: the phase countdown outside the auctions
   let hold = null;                                // a screen shown a little longer: { until, season, week, events }
+  const RING = { season: null, week: null, dots: [], films: [], nodes: [], cv: null, raf: 0, step: 0, assignAt: 0, w: 0, h: 0, I: 0, imgs: {} };   // the season ring (below)
   let toastEl = null, clockAt = 0, closedAt = null;
   let lastScreen = null;                          // which screen was drawn last, so a redraw of the same screen keeps its scroll
   const shownFrac = {};
@@ -250,7 +247,7 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
     const fixed = parseInt(new URLSearchParams(location.search).get('seed'), 10);      // ?seed=N replays the same deal
     S = H.init({ teams: cfgUI.teams, scottishCount: cfgUI.teams * 5, bids: 12, timing: { paced: cfgUI.timers } },
       { seed: Number.isInteger(fixed) ? fixed >>> 0 : (Math.random() * 4294967295) >>> 0, humans: [ME] });
-    ui = { tab: 'directors', dir: null, err: '', seen: {}, looking: [], fresh: [], reveal: {}, open: null, mk: {}, logTeam: ME, award: 0 };
+    RING.season = null; ui = { tab: 'directors', dir: null, err: '', seen: {}, looking: [], fresh: [], reveal: {}, open: null, mk: {}, logTeam: ME, award: 0 };
     timer = null; hold = null; clockAt = performance.now(); closedAt = null; lastScreen = null;
     Object.keys(shownFrac).forEach(k => { delete shownFrac[k]; });
     render();
@@ -282,7 +279,9 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
     S = B.run(S);
     const before = S.phase;
     S = H.advance(S);
-    if (H.isRelease(before)) hold = { until: Date.now() + (window.__hollywoodFast ? (typeof window.__hollywoodFast === 'number' ? window.__hollywoodFast : 80) : 3600), season: before, week: S.weekend, events: S.events, phase: before };
+    const holdMs = long => (window.__hollywoodFast ? (typeof window.__hollywoodFast === 'number' ? window.__hollywoodFast : 80) : long);
+    if (H.isRelease(before)) hold = { until: Date.now() + holdMs(3600), season: before, week: S.weekend, events: S.events, phase: before };
+    else if (H.isPreview(before) && H.isRelease(S.phase)) hold = { until: Date.now() + holdMs(5000), season: S.phase, week: 0, events: [], phase: S.phase };   // week 0: buzz, before any weekend
     enter(S.phase); render();
   }
   function tick() {
@@ -720,47 +719,119 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
     const WORD = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE', 'TEN'];
     const wlabel = 'WEEK ' + (WORD[Math.max(0, Math.min(done, weeks) - 1)] || done) + ' OF ' + (weeks <= 10 ? (WORD[weeks - 1] || weeks) : weeks);
     const owner = lead && v.teams[lead.team];
-    ui.ring = { films: films.map(f => ({ id: f.id })), season };
+    ui.ring = { season, week: done };
     return head(v) + '<div class="ringwrap" id="ringwrap"><div class="side"><div class="wrapper svelte-m89ksu"><div class="week svelte-m89ksu">' + wlabel + '</div><div class="type svelte-m89ksu"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h6l-1 8 9-12h-6z"/></svg></div></div>' +
       (lead && lead.revenue ? '<div class="headline">' + esc(lead.title) + (lead.revenue > v.config.pools[season] * 0.5 ? ' BREAKS BOX OFFICE RECORDS' : ' LEADS THE WEEKEND') + '</div><div class="blurb">' + esc(owner.name) + ' spends ' + m$(H.budgetOf(v, lead)) + ' on ' + esc(lead.title) + ', in theaters this ' + capital(season) + ' season.</div>' : '') + '</div>' +
-      '<canvas id="ringcv"></canvas>' + films.map(f => '<div class="node' + (f.out ? ' dead' : '') + '" id="n-' + f.id + '"><div class="nt">' + esc(f.title.toUpperCase()) + '</div><div>' + glyph(f.genre, f.out) + '+' + Math.round(f.revenue) + 'M</div></div>').join('') + '</div>';
+      '<canvas id="ringcv"></canvas></div>';
   }
-  let anim = null;
-  function drawRing() {
-    const wrap = $('#ringwrap'), cv = $('#ringcv'); if (!wrap || !cv || !ui.ring) return;
-    const v = V(); const films = ui.ring.films.map(f => v.scripts.find(x => x.id === f.id));
-    const W = wrap.clientWidth, Ht = wrap.clientHeight, dpr = window.devicePixelRatio || 1;
-    cv.width = W * dpr; cv.height = Ht * dpr; const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const cx = W / 2 + 120, cy = Ht / 2 + 10, R = Math.min(W * 0.24, Ht * 0.33), n = films.length;
-    const pos = films.map((f, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / Math.max(1, n); return { x: cx + Math.cos(a) * (R + 105), y: cy + Math.sin(a) * (R + 58), hx: cx + Math.cos(a) * R, hy: cy + Math.sin(a) * R }; });
-    films.forEach((f, i) => { const el = document.getElementById('n-' + f.id); if (el) { el.style.left = pos[i].x + 'px'; el.style.top = pos[i].y + 'px'; } });
-    const events = hold ? hold.events : [];
-    const dots = [];
-    events.filter(e => e.type === 'earned').forEach(e => {
-      const i = films.findIndex(f => f.id === e.scriptId); if (i < 0) return;
-      for (let k = 0; k < Math.max(1, Math.round(e.earned / 2)); k++) dots.push({ i, x: cx + (Math.random() - 0.5) * 40, y: cy + (Math.random() - 0.5) * 40, t: -Math.random() * 0.5, c: teamOf(films[i].team).hex });
+  // ── the season ring, ported from the original's canvas component ──────────────────────────────────────────────────────────────
+  // FACT (read from the original's code): the canvas is the width of the window; the ring is a white 2px circle a quarter of the canvas
+  // height in radius, centred 38px above the middle; each film sits on it as a hexagon 80 x 70 (a lightning bolt in week 0, when the
+  // number is buzz, a hexagon with the rating afterwards) in its studio's colour; a customer is a dot of radius 12, one for every $4M of
+  // the season's pool; ratings are the clamped 0.1..10 (never the raw sum); the customers are shared out over the films in proportion to buzz (week 0) or rating; every 50 ms each one drifts
+  // towards its film while being shoved around by the customers near it, and any that stray out of the ring are pushed back in. A dot
+  // that is a studio's own is filled; the director's share and a silent partner's are rings. The original draws in device pixels, so
+  // its hexagons shrink on a sharp screen; here the sizes are the ones a 1x screen shows, whatever the screen.
+  const RING_DOT = 12, HEXP = [[-40, 0], [-20, -35], [20, -35], [40, 0], [20, 35], [-20, 35]], BOLTP = [[-43, 14], [0, -60], [0, -18], [43, -18], [-4, 60], [-4, 14]];
+  const RING_MONO = "'Space Mono','Courier New',monospace", RING_TITLE = "HerbusBold, Righteous, 'Space Mono', sans-serif";
+  const ringImg = src => RING.imgs[src] || (RING.imgs[src] = Object.assign(new Image(), { src }));
+  const ringFilms = (v, season) => v.scripts.filter(x => x.released && x.season === season).map(f => ({
+    id: f.id, team: f.team, partner: f.partner, genre: f.genre, title: f.title || '', revenue: f.revenue || 0, out: !!f.out, equity: f.director ? f.director.equity : 0,
+    buzz: Math.max(0.1, f.buzz || 0), ratingText: (Math.round(H.ratingOf(v, f)) / 10).toFixed(1), buzzText: (Math.round(f.buzz || 0) / 10).toFixed(1),
+    rating: H.ratingOf(v, f), color: teamOf(f.team).hex, partnerColor: teamOf(f.partner != null ? f.partner : f.team).hex }));
+  // share the customers out over the films that are still in (weights: buzz in week 0, rating after), director and partner shares last
+  function ringAssign() {
+    const films = RING.films, dots = RING.dots.slice();
+    for (let k = dots.length - 1; k > 0; k--) { const m = Math.floor(Math.random() * (k + 1)); const x = dots[k]; dots[k] = dots[m]; dots[m] = x; }
+    RING.dots.forEach(d => { d.visited = false; d.f = -1; });
+    const w = films.map(f => (f.out ? 0 : RING.week === 0 ? f.buzz : f.rating)), total = w.reduce((a, b) => a + b, 0) || 1;
+    let from = 0;
+    films.forEach((f, i) => {
+      if (f.out) return;
+      const n = Math.ceil(dots.length * w[i] / total), to = Math.min(dots.length, from + n);
+      const dirN = Math.ceil(f.equity / 100 * n), partN = dirN + Math.ceil((f.partner != null ? 0.5 : 0) * n);
+      for (let o = from; o < to; o++) {
+        const d = dots[o], left = to - o;
+        d.f = i;
+        if (left < dirN) { d.kind = 'director'; d.color = '#fff'; }
+        else if (left < partN) { d.kind = 'partner'; d.color = f.partnerColor; }
+        else { d.kind = 'owner'; d.color = f.color; }
+      }
+      from = to;
     });
-    const born = performance.now();
-    cancelAnimationFrame(anim);
-    (function loop(now) {
-      const el = (now - born) / 1000;
-      ctx.clearRect(0, 0, W, Ht);
-      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
-      films.forEach((f, i) => {
-        const p = pos[i], r = 22; ctx.beginPath();
-        for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3; const x = p.hx + Math.cos(a) * r, y = p.hy + Math.sin(a) * r; k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.closePath();
-        ctx.fillStyle = f.out ? '#777' : teamOf(f.team).hex; ctx.fill();
-        ctx.fillStyle = '#fff'; ctx.font = '13px "Space Mono", monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText((H.ratingOf(v, f, true) / 10).toFixed(1), p.hx, p.hy);
-      });
+  }
+  // every 50 ms: strays are pushed back in, neighbours shove each other about, and customers who have not yet reached their film head for it
+  function ringStep() {
+    if (!RING.cv || !RING.cv.isConnected) { clearInterval(RING.step); return; }
+    if (RING.assignAt && performance.now() >= RING.assignAt) { RING.assignAt = 0; ringAssign(); }
+    const dots = RING.dots, lim = RING.I - 30 + RING_DOT, reach = (RING_DOT + 15) * 2;
+    dots.forEach(e => {
+      if (Math.hypot(e.x, e.y) >= lim) { e.x += e.x < 0 ? 5 : -5; e.y += e.y < 0 ? 5 : -5; }
+      dots.forEach(o => { if (o !== e && Math.hypot(o.x - e.x, o.y - e.y) < reach) { o.x += Math.random() < 0.5 ? -1 : 1; o.y += Math.random() < 0.5 ? -1 : 1; } });
       dots.forEach(d => {
-        const t = Math.max(0, Math.min(1, (el - 0.2 + d.t) / 2.2)); const p = pos[d.i];
-        const e = t * t * (3 - 2 * t); const x = d.x + (p.hx - d.x) * e, y = d.y + (p.hy - d.y) * e;
-        if (t > 0) { ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fillStyle = d.c; ctx.fill(); }
+        const n = d.visited || d.f < 0 ? null : RING.nodes[d.f];
+        if (!n) return;
+        d.x += n.x > d.x ? d.speed : -d.speed; d.y += n.y > d.y ? d.speed : -d.speed;
+        if (Math.abs(n.x - d.x) < 5 && Math.abs(n.y - d.y) < 5) d.visited = true;
       });
-      if (el < 3.4 && hold) anim = requestAnimationFrame(loop);
-    })(born);
+    });
+  }
+  function ringDraw() {
+    const cv = RING.cv; if (!cv || !cv.isConnected) return;
+    const ctx = cv.getContext('2d'), dpr = window.devicePixelRatio || 1, buzz = RING.week === 0;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, RING.w, RING.h);
+    ctx.translate(RING.w / 2, RING.h / 2 - 38);
+    ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.arc(0, 0, RING.I, 0, Math.PI * 2); ctx.stroke();
+    RING.dots.forEach(d => {
+      ctx.beginPath(); ctx.arc(d.x, d.y, RING_DOT, 0, Math.PI * 2); ctx.fillStyle = d.color; ctx.fill();
+      if (d.kind !== 'owner') { ctx.beginPath(); ctx.arc(d.x, d.y, RING_DOT - 1, 0, Math.PI * 2); ctx.fillStyle = '#000'; ctx.fill(); }
+    });
+    ctx.textAlign = 'center';
+    RING.films.forEach((f, i) => {
+      const n = RING.nodes[i]; if (!n) return;
+      ctx.save(); ctx.translate(n.x, n.y);
+      ctx.beginPath(); (buzz ? BOLTP : HEXP).forEach((q, k) => (k ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.closePath();
+      ctx.fillStyle = f.out ? '#777' : f.color; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
+      ctx.fillStyle = f.out ? '#2e3033' : '#fff'; ctx.font = 'bold 25px ' + RING_MONO; ctx.fillText(buzz ? f.buzzText : f.ratingText, 0, 9);
+      let o = 0, l = 0;                                                                        // where its label sits, by where it is on the ring
+      if (n.x === 0) l = 120 * (n.y < 0 ? -0.8 : 0.6); else if (n.y !== 0) l = 35 * (n.y < 0 ? -1 : 1);
+      if (n.y === 0) { o = 170 * (n.x < 0 ? -0.7 : 0.7); l -= 50; } else if (n.x !== 0) o = 150 * (n.x < 0 ? -1 : 1);
+      ctx.fillStyle = f.out ? '#7a7a7a' : '#fff';
+      ctx.font = 'bold 30px ' + RING_TITLE; ctx.fillText(f.title.toUpperCase(), o, l, 300);
+      ctx.font = 'bold 25px ' + RING_MONO; ctx.fillText('+' + Math.ceil(f.revenue) + 'M', o + 30, l + 45);
+      const im = ringImg((f.out ? D.GENRE_ICONS_GRAY : D.GENRE_ICONS)[f.genre]); if (im.complete && im.naturalWidth) ctx.drawImage(im, o - 60, l + 15, 40, 40);
+      ctx.restore();
+    });
+  }
+  // called after every redraw of the ring screen: size the canvas, keep the customers of this season, start the two loops
+  function drawRing() {
+    const cv = $('#ringcv'), wrap = $('#ringwrap'); if (!cv || !wrap || !ui.ring) return;
+    const v = V(), r = ui.ring, dpr = window.devicePixelRatio || 1;
+    RING.films = ringFilms(v, r.season);
+    if (RING.season !== r.season) {                                                                // a new season: its customers start in the middle
+      RING.season = r.season; RING.week = null; RING.assignAt = 0;
+      RING.dots = Array.from({ length: Math.round(v.config.pools[r.season] / 4) }, () => ({ x: 0, y: 0, f: -1, kind: 'owner', color: '#fff', speed: (Math.random() + 0.5) / 10, visited: false }));
+    }
+    const W = document.documentElement.clientWidth, Hh = Math.max(400, window.innerHeight - 211);            // the original's height: the window less 211px
+    const moved = RING.w !== W || RING.h !== Hh;
+    RING.w = W; RING.h = Hh; RING.I = Hh / 4; RING.cv = cv;
+    cv.width = W * dpr; cv.height = Hh * dpr; cv.style.width = W + 'px'; cv.style.height = Hh + 'px';
+    const m = RING.films.length;
+    RING.nodes = RING.films.map((f, i) => { const a = Math.PI + i * 2 * Math.PI / m; return { x: Math.round(RING.I * Math.sin(a)), y: Math.round(RING.I * Math.cos(a)) }; });
+    if (moved) RING.dots.forEach(d => { d.visited = false; });
+    if (RING.week !== r.week) {                                                                     // the weekend changed: everyone chooses again (the first look waits 3 s)
+      const first = RING.week == null;
+      RING.week = r.week;
+      if (first && r.week === 0) RING.assignAt = performance.now() + 3000; else { RING.assignAt = 0; ringAssign(); }
+    }
+    clearInterval(RING.step); RING.step = setInterval(ringStep, 50);
+    cancelAnimationFrame(RING.raf);
+    const loop = () => { if (!cv.isConnected) return; ringDraw(); RING.raf = requestAnimationFrame(loop); };
+    loop();
   }
   window.addEventListener('resize', () => { if ($('#ringwrap')) drawRing(); });
+  window.__ring = () => ({ mode: RING.week === 0 ? 'buzz' : 'rating', week: RING.week, dots: RING.dots.length, dotR: RING_DOT, hex: { w: 80, h: 70 }, I: RING.I, w: RING.w, h: RING.h, nodes: RING.nodes, films: RING.films.map(f => ({ id: f.id, rating: f.rating, out: f.out })), at: RING.dots.map(d => ({ x: d.x, y: d.y, f: d.f, kind: d.kind })) });
 
   // ── game over (the original: SIMULATION COMPLETE, PROFIT/LOSS, the production log of the studio you click, the awards turning) ───
   function gameOver(v) {
