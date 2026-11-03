@@ -96,30 +96,35 @@ function spread(gen, n, k) {
 // Each node has its own reach: the distance to its CANDIDATES-th nearest neighbour, so about that many are in reach
 // whatever the shape's dimension or density. A pair is in reach if either node reaches the other (sparse nodes reach
 // out, dense ones stay local: no hairball in a bulge, no stranded rim); each pair in reach is linked with chance p.
-// A node left alone is joined to its nearest. Pieces that stay apart are islands: ships cross them by teleporting.
+// A node that comes out with fewer than 2 links (a "spike": a lone dead-end sticking off the map, or off the loop
+// below once at degree 1) is topped up from its own nearest-neighbour list until it has 2 - a floor low enough that a
+// sparse `links` setting still leaves separate islands (ships cross those by teleporting), but high enough that no
+// node is ever left dangling by one stray edge.
 function link(pos, p, r, visible) {
-  const n = pos.length, k = Math.min(CANDIDATES, n - 1), reach = new Float64Array(n);
+  const n = pos.length, k = Math.min(CANDIDATES, n - 1), reach = new Float64Array(n), order = [];
   for (let i = 0; i < n; i++) {
-    const ds = new Float64Array(n - 1);
-    let c = 0;
-    for (let j = 0; j < n; j++) if (j !== i) ds[c++] = dist(pos[i], pos[j]);
-    ds.sort();
-    reach[i] = ds[k - 1];
+    const ds = [];
+    for (let j = 0; j < n; j++) if (j !== i) ds.push([dist(pos[i], pos[j]), j]);
+    ds.sort((a, b) => a[0] - b[0]);
+    reach[i] = ds[k - 1][0];
+    order.push(ds);
   }
   // ...but never more than 2.5x the typical reach: a stray node falls back to its nearest instead of spanning the void.
   const cap = 2.5 * Array.from(reach).sort((a, b) => a - b)[n >> 1];
-  const edges = [], deg = new Int32Array(n);
+  const edges = [], deg = new Int32Array(n), has = new Set();
+  const add = (i, j) => { const a = Math.min(i, j), b = Math.max(i, j), key = a * n + b; if (has.has(key)) return; has.add(key); edges.push([a, b]); deg[a]++; deg[b]++; };
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
-    if (dist(pos[i], pos[j]) < Math.min(Math.max(reach[i], reach[j]), cap) && r() < p && (!visible || visible(pos[i], pos[j]))) { edges.push([i, j]); deg[i]++; deg[j]++; }
+    if (dist(pos[i], pos[j]) < Math.min(Math.max(reach[i], reach[j]), cap) && r() < p && (!visible || visible(pos[i], pos[j]))) add(i, j);
   }
   for (let i = 0; i < n; i++) {
-    if (deg[i]) continue;
-    let near = -1, nd = Infinity;                                                    // the nearest node it can see, else the nearest
     for (const needSight of visible ? [true, false] : [false]) {
-      for (let j = 0; j < n; j++) { if (j === i || (needSight && !visible(pos[i], pos[j]))) continue; const d = dist(pos[i], pos[j]); if (d < nd) { nd = d; near = j; } }
-      if (near >= 0) break;
+      for (const [, j] of order[i]) {
+        if (deg[i] >= 2) break;
+        if (needSight && !visible(pos[i], pos[j])) continue;
+        add(i, j);
+      }
+      if (deg[i] >= 2 || !visible) break;
     }
-    edges.push([Math.min(i, near), Math.max(i, near)]); deg[i]++; deg[near]++;
   }
   return edges;
 }
@@ -761,7 +766,8 @@ function parseGLTF(json, buffers) {
 //   4  keep every Gabriel pair (no third node is nearer to both than they are to each other: the backbone, always) and each
 //      of the other touching pairs with chance `links`;
 //   5  join separate pieces of a model (parts that share no vertex) with one nearest link each.
-// A piece with under 1% of the area (a screw, a sliver) gets no nodes.
+// A piece with under 0.1% of the area (a screw, a sliver) gets no nodes. Real small parts - a mirror, a window, a
+// door handle - sit well above that and keep their fair "one seed per piece" share; only true specks are cut.
 class Heap {
   constructor() { this.k = []; this.v = []; this.val = 0; }
   get size() { return this.k.length; }
@@ -850,7 +856,7 @@ function skinGraph(mesh, want) {
   const area = new Float64Array(nc);
   for (let t = 0; t < T.length; t += 3) area[comp[T[t]]] += triArea(w.pos, T[t], T[t + 1], T[t + 2]);
   const total = area.reduce((a, b) => a + b, 0), active = new Uint8Array(V);
-  for (let v = 0; v < V; v++) active[v] = total > 0 && area[comp[v]] >= 0.01 * total ? 1 : 0;
+  for (let v = 0; v < V; v++) active[v] = total > 0 && area[comp[v]] >= 0.001 * total ? 1 : 0;
   return (w.graph = { V, pos: w.pos, off, adj, len, comp, nc, area, total, active });
 }
 function relaxFrom(g, h, dist, owner) {    // Dijkstra: spread whatever is in the heap, changing only what a node takes over
