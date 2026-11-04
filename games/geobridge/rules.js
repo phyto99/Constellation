@@ -42,7 +42,8 @@ function bidProblem(bid, { high, cardsToPlay }) {
 // The score the VICTORY screen shows, per seat: hands won (the leader = 100) + countries in completed regions (the leader
 // = 100; a region is completed when every country in it has been played by you or by a player allied with you, in any
 // round) - alliance penalties - bid penalties. Highest total wins; equal totals tie.
-function scores(state) {
+function scores(state, opts = {}) {
+  const minRegion = opts.minRegion || 1, capacity = opts.capacity || 24;
   const key = i => `player${i + 1}`;
   const owned = seat => {
     const set = new Set(state.claimedCountries[key(seat)]);
@@ -53,13 +54,13 @@ function scores(state) {
   };
   const completed = seat => {
     const mine = owned(seat);
-    return Object.values(values.completion).reduce((n, list) => n + (list.length && list.every(c => mine.has(c)) ? list.length : 0), 0);
+    return Object.values(values.completion).reduce((n, list) => n + (list.length >= minRegion && list.every(c => mine.has(c)) ? list.length : 0), 0);
   };
   const hw = [0, 1, 2].map(i => state.handsWon[key(i)] || 0), cr = [0, 1, 2].map(completed);
   const maxHW = Math.max(0, ...hw), maxCR = Math.max(0, ...cr);
   return [0, 1, 2].map(seat => {
     const handsWonScore = maxHW > 0 ? Math.round(hw[seat] / maxHW * 100) : 0;
-    const unificationScore = maxCR > 0 ? Math.round(cr[seat] / maxCR * 100) : 0;
+    const unificationScore = opts.normalise === 'capacity' ? Math.min(100, Math.round(cr[seat] / capacity * 100)) : maxCR > 0 ? Math.round(cr[seat] / maxCR * 100) : 0;
     const alliancePenalty = state.alliancePenalties[key(seat)] || 0, bidPenalty = state.bidPenalties[key(seat)] || 0;
     return { seat, handsWon: hw[seat], completed: cr[seat], handsWonScore, unificationScore, alliancePenalty, bidPenalty, total: handsWonScore + unificationScore - alliancePenalty - bidPenalty };
   });

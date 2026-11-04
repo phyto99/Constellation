@@ -38,17 +38,47 @@ function initialState() {
 }
 
 class Table {
-    constructor(settings) {
+    // `rng` is only for the experiment draftOrder 'random'; a room passes none.
+    constructor(settings, rng) {
         this.settings = settings;
         this.s = initialState();
         this.pending = null;
+        this.rng = rng || null;
+        this._startSeat = 0;
     }
 
-    start() { if (this.s.phase === 'lobby') this.s.phase = 'country_selection'; }
+    start() { if (this.s.phase === 'lobby') { this._pickStart(true); this.s.phase = 'country_selection'; this.s.currentPlayer = this._draftSeat(0); } }
+    _pickStart(first) {
+        const m = this.settings.draftOrder;
+        if (m === 'random' && this.rng) this._startSeat = Math.floor(this.rng() * 3);
+        else if (m === 'randomRotate') this._startSeat = first && this.rng ? Math.floor(this.rng() * 3) : (this._startSeat + 1) % 3;
+    }
 
-    // Who drafts and bids first this round. Always seat 0 today. `rotateStart` (an experiment for tools/geobridge-measure.mjs;
-    // rooms never set it, their settings are filtered) makes it rotate round by round.
-    _first() { return this.settings.rotateStart ? (this.s.currentRound - 1) % 3 : 0; }
+    // Who drafts, bids and leads. TODAY: seat 0 drafts first, seat 0 bids first, the declarer leads every hand. The options below
+    // are candidate alterations, measured by tools/geobridge-alterations.mjs before anything is changed; rooms never set them
+    // (their settings are filtered), so the game people play is the original unless a measurement earns a change.
+    //   draftOrder 'fixed' | 'rotate' (the starting seat moves on each round) | 'random' (a random starting seat each round) | 'randomRotate' (a random seat first, then the next each round) | 'snake' (0,1,2,2,1,0,...)
+    //   bidOrder   'fixed' | 'rotate' | 'lastPick' (whoever drafted last bids first)
+    //   leadOrder  'declarer' | 'seat1' | 'winner' (the winner of the last hand leads the next)
+    //   rotateStart: both draftOrder and bidOrder 'rotate' (the first experiment)
+    _draftSeat(k) {                      // who makes pick number k (0-based) of this round
+        const mode = this.settings.draftOrder || (this.settings.rotateStart ? 'rotate' : 'fixed');
+        if (mode === 'snake') return Math.floor(k / 3) % 2 === 0 ? k % 3 : 2 - (k % 3);
+        if (mode === 'random' || mode === 'randomRotate') return (this._startSeat + k) % 3;
+        return ((mode === 'rotate' ? this.s.currentRound - 1 : 0) + k) % 3;
+    }
+    _bidFirst(lastPickSeat) {
+        const mode = this.settings.bidOrder || (this.settings.rotateStart ? 'rotate' : 'fixed');
+        if (mode === 'rotate') return (this.s.currentRound - 1) % 3;
+        if (mode === 'lastPick') return lastPickSeat;
+        return 0;
+    }
+    _leader(firstHand) {
+        const s = this.s, w = s.biddingWinner, mode = this.settings.leadOrder || 'declarer';
+        if (mode === 'winner' && !firstHand) return s.playRoundWinner;
+        if (mode === 'seat1') return 0;
+        return (w && w.teamIdx >= 0) ? w.teamIdx : 0;
+    }
 
     // Whose move it is, or null while nobody's is (the bid reveal, a hand's result, the end).
     mover() {
@@ -77,15 +107,15 @@ class Table {
         if (Object.values(s.playerCountries).flat().includes(code)) return 'already taken';
         s.playerCountries[key(seat)].push(code);
         const needed = this.settings.cardsToPlay + this.settings.extraCards;
-        if ([0, 1, 2].every(i => s.playerCountries[key(i)].length >= needed)) this._startBidding();
-        else s.currentPlayer = (seat + 1) % 3;
+        if ([0, 1, 2].every(i => s.playerCountries[key(i)].length >= needed)) this._startBidding(seat);
+        else s.currentPlayer = this._draftSeat([0, 1, 2].reduce((n, i) => n + s.playerCountries[key(i)].length, 0));
         return null;
     }
 
-    _startBidding() {
+    _startBidding(lastPickSeat) {
         const s = this.s;
         s.phase = 'bidding';
-        s.biddingCurrentBidderIdx = this._first();
+        s.biddingCurrentBidderIdx = this._bidFirst(lastPickSeat);
         s.biddingHighBid = null;
         s.biddingConsecPasses = 0;
         s.biddingWinner = null;
@@ -138,7 +168,7 @@ class Table {
         this.pending = null;
         const s = this.s, w = s.biddingWinner;
         s.phase = 'play';
-        s.playCurrentPlayer = (w && w.teamIdx >= 0) ? w.teamIdx : 0;
+        s.playCurrentPlayer = this._leader(true);
         s.playedCards = {};
         s.playRoundWinner = null;
         s.playRoundsCompleted = 0;
@@ -180,18 +210,18 @@ class Table {
             if (s.currentRound < this.settings.numRounds) { s.currentRound++; this._resetRound(); }
             else s.phase = 'game_over';
         } else {
-            const w = s.biddingWinner;
             s.phase = 'play';
+            s.playCurrentPlayer = this._leader(false);       // before the winner is cleared: 'winner' leads the next hand
             s.playedCards = {};
             s.playRoundWinner = null;
-            s.playCurrentPlayer = (w && w.teamIdx >= 0) ? w.teamIdx : 0;
         }
     }
 
     _resetRound() {
         const s = this.s;
+        this._pickStart(false);
         s.phase = 'country_selection';
-        s.currentPlayer = this._first();
+        s.currentPlayer = this._draftSeat(0);
         s.playerCountries = { player1: [], player2: [], player3: [] };
         s.biddingHighBid = null;
         s.biddingWinner = null;
@@ -217,7 +247,9 @@ class Table {
     }
 
     // What the VICTORY screen shows (see Rules.scores).
-    scores() { return Rules.scores(this.s); }
+    // Candidate alterations to the unification score (experiments, see above): `minRegion` (regions smaller than this do not
+    // count) and `normalise: 'capacity'` (points = completed / the most a player can play, instead of / the leader's).
+    scores() { return Rules.scores(this.s, { minRegion: this.settings.minRegion, normalise: this.settings.normalise, capacity: this.settings.cardsToPlay * this.settings.numRounds }); }
 }
 
 module.exports = { Table, initialState };
