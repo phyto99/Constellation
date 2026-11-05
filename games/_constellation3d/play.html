@@ -65,6 +65,8 @@ body:not(.placement-phase) #shipPicker { display: none; }
 #allocReset { width: auto; padding: 0 10px; margin-top: 4px; font-size: 10px; }
 #shipInfo { margin-bottom: 12px; font-size: 11px; line-height: 1.7; color: rgba(255,255,255,0.7); }
 #shipInfo .shipName { font-size: 11px; }
+#cascaderBox:not(:empty) { margin-bottom: 12px; border-top: 1px solid rgba(255,255,255,0.12); padding-top: 12px; }
+#cascaderBox .allocHead { font-size: 10px; color: rgba(255,255,255,0.38); margin-bottom: 8px; }
 #mapsBtn, #mapGalleryClose { background: transparent; color: rgba(255,255,255,0.7); border: 1px solid rgba(255,255,255,0.22); padding: 7px 16px; font-size: 10px; font-weight: 600; letter-spacing: 2.5px; text-transform: uppercase; cursor: pointer; white-space: nowrap; }
 #mapsBtn:hover, #mapGalleryClose:hover { color: #fff; border-color: rgba(255,255,255,0.5); }
 #mapGallery { position: fixed; inset: 0; z-index: 600; background: #000; overflow: auto; padding: 20px 24px 40px; }
@@ -117,7 +119,6 @@ body:not(.placement-phase) #shipPicker { display: none; }
   <div class="setting-row"><span class="setting-name">Map</span><div class="setting-right"><span class="setting-val" id="mapName" style="text-align:right;min-width:0">loading&hellip;</span></div></div>
   <div class="setting-row"><span class="setting-name map-credit" id="mapCredit"></span><div class="setting-right"><a id="mapLink" href="mapmaker.html" target="_blank" rel="noopener">mapmaker</a></div></div>
   <div class="setting-row"><span class="setting-name">Max Reinforce</span><div class="setting-right"><input type="range" id="reinforceSlider" min="1" max="8" value="4"><span class="setting-val" id="reinforceVal">4</span></div></div>
-  <div class="setting-row"><span class="setting-name">Cascade Distance</span><div class="setting-right"><input type="range" id="cascadeDistSlider" min="1" max="20" value="2"><span class="setting-val" id="cascadeDistVal">2</span></div></div>
   <div class="setting-row"><span class="setting-name">Claim Speed (ms)</span><div class="setting-right"><input type="range" id="claimSlider" min="300" max="3000" step="100" value="1200"><span class="setting-val" id="claimVal">1200</span></div></div>
   <div class="setting-row"><span class="setting-name">Match Timer</span><div class="setting-right"><input type="range" id="timerSlider" min="5" max="30" step="5" value="15"><span class="setting-val"><span id="timerVal">15</span>m</span></div></div>
 </div>
@@ -132,8 +133,10 @@ body:not(.placement-phase) #shipPicker { display: none; }
     <div class="colorBtn active" style="background:cyan" data-color="cyan"></div>
     <div class="colorBtn" style="background:magenta" data-color="magenta"></div>
     <div class="colorBtn" style="background:lime" data-color="lime"></div>
+    <div class="colorBtn" style="background:yellow" data-color="yellow"></div>
   </div>
   <div id="shipInfo"></div>
+  <div id="cascaderBox"></div>
   <div class="controls">
     <div><b>Click</b> &mdash; move ship</div>
     <div><b>Stay</b> on node to claim/reinforce</div>
@@ -290,8 +293,10 @@ function SpaceStrategyGame(map,opts){
   this.camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,0.1,8000);
   this.renderer=new THREE.WebGLRenderer({antialias:true});
   this.gamePhase='placement'; this.currentTeam='cyan'; this.matchMinutes=15; this.matchMs=null;     // c3d: match length. null = not running (placement, or the match already ended)
-  this.teamStars={cyan:0,magenta:0,lime:0};
-  this.map=map; this.maxReinf=4; this.claimDuration=1200; this.cascadeMaxDist=Ships.POWERS.cascade.depth; this.teleportCost=0;
+  this.teamStars={cyan:0,magenta:0,lime:0,yellow:0};
+  this.map=map; this.maxReinf=4; this.claimDuration=1200; this.teleportCost=0;
+  // c3d: the Cascader is tunable per-trigger, not a fixed reach - these three seed a fresh ship's panel (ships.js POWERS.cascade.*Default)
+  this.cascadeSpeed=Ships.POWERS.cascade.speedDefault; this.cascadeLifecycle=Ships.POWERS.cascade.lifecycleDefault; this.cascadeStrength=Ships.POWERS.cascade.strengthDefault;
   this.nodes=[]; this.clusterMeshes={}; this.clusterGeos={}; this.clusterOffsets={};
   this.spaceships={}; this.edges=[]; this.nodeStates={}; this.nodeReinf={}; this.nodeReinfMeshes={}; this._reinforceGen={};
   this.edgeMesh=null; this.edgeGeo=null; this.edgeRanges=[];
@@ -300,7 +305,7 @@ function SpaceStrategyGame(map,opts){
   var ext=0; map.pos.forEach(function(p){ext=Math.max(ext,Math.abs(p[0]),Math.abs(p[1]),Math.abs(p[2]));});
   this.cameraOffset=new THREE.Vector3(0,0.55,1).setLength(Math.max(120,ext*2.2)); this.cameraTarget=new THREE.Vector3();     // c3d: frame the whole map
   this._wasDragging=false; this._camQuat=new THREE.Quaternion(); this._cameraSnapTo=null;
-  this._aiTimers={}; this._hqsPlaced={}; this.ships={cyan:null,magenta:null,lime:null}; this.alloc={cyan:Ships.emptyAlloc(),magenta:Ships.emptyAlloc(),lime:Ships.emptyAlloc()}; this._novas=[]; this.opts=opts||{};
+  this._aiTimers={}; this._hqsPlaced={}; this.ships={cyan:null,magenta:null,lime:null,yellow:null}; this.alloc={cyan:Ships.emptyAlloc(),magenta:Ships.emptyAlloc(),lime:Ships.emptyAlloc(),yellow:Ships.emptyAlloc()}; this._novas=[]; this.opts=opts||{};
   if(this.opts.timer>0){this.matchMinutes=this.opts.timer;document.getElementById('timerSlider').value=Math.min(30,Math.max(5,this.matchMinutes));document.getElementById('timerVal').textContent=Math.round(this.matchMinutes*100)/100;}
   this.init(); this.createNetwork(map); this.createSpaceships(); this.createTeamRings(); this.setupControls(); this.showMapInfo(); this.setupShips(); this.presetHQs(map); this.animate();
 }
@@ -351,16 +356,36 @@ SpaceStrategyGame.prototype.showMapInfo=function(){
   document.getElementById('mapLink').href='mapmaker.html#map='+Cmap3d.encodeMap(m);
 };
 // c3d: a map with three HQs skips the placement phase (all three teams start where the map says);
-// a map with fewer keeps the original: click a node to place your HQ.
+// a map with fewer keeps the original: click a node to place your HQ. Maps only carry three HQ slots today (the
+// format predates the fourth team) - yellow's spot is always picked live, via the same farthest-from-the-others
+// heuristic autoPlaceAIHQs() uses for bot HQs on an unpresetted map (the user's call: a runtime fallback now,
+// rather than regenerating every map's fairness data for a fourth slot).
 SpaceStrategyGame.prototype.presetHQs=function(map){
   var note=window.__c3dNote;
   if(note)document.getElementById('placementSubtext').textContent=note;
   if(map.hq.filter(function(v){return v!=null;}).length<3)return;
   var self=this;
   ['cyan','magenta','lime'].forEach(function(team,i){self.placeHQ(map.hq[i],team);});
+  var used={}; ['cyan','magenta','lime'].forEach(function(t){used[self._hqsPlaced[t]]=true;});
+  var weighted=['cyan','magenta','lime'].map(function(t){return{pos:self.nodes[self._hqsPlaced[t]].position,weight:1};});
+  var spot=this.pickFallbackHQ(used,weighted);
+  if(spot!==-1)this.placeHQ(spot,'yellow');
   document.getElementById('placementInstruction').innerHTML='All bases established.<br>Ready to launch.';
   if(!note)document.getElementById('placementSubtext').style.display='none';
   document.getElementById('launchBtn').style.display='block';
+};
+// The node, among those not yet used/owned, that maximises a weighted sum of distance to each {pos,weight} anchor
+// (plus a little randomness so repeat games don't always pick the same spot). Shared by presetHQs (yellow's spot on
+// a map that only defines three) and autoPlaceAIHQs (every bot's spot on a map with none).
+SpaceStrategyGame.prototype.pickFallbackHQ=function(usedNodes,weighted){
+  var self=this,best=-1,bestScore=-Infinity;
+  for(var i=0;i<this.nodes.length;i++){
+    if(usedNodes[i]||this.nodeStates[i])continue;
+    var score=Math.random()*30;
+    for(var w=0;w<weighted.length;w++)score+=this.nodes[i].position.distanceTo(weighted[w].pos)*weighted[w].weight;
+    if(score>bestScore){bestScore=score;best=i;}
+  }
+  return best;
 };
 SpaceStrategyGame.prototype.makeClusterMesh=function(pos){
   var geo=make6StarGeo();
@@ -402,11 +427,11 @@ SpaceStrategyGame.prototype.setupShips=function(){
     card.className='shipCard'; card.dataset.ship=key;
     var n=document.createElement('div'); n.className='shipName'; n.textContent=c.label; card.appendChild(n);
     var e=document.createElement('div'); e.className='shipEpithet'; e.textContent=c.epithet; card.appendChild(e);
-    Ships.describe(key).forEach(function(f){var d=document.createElement('div');d.className='shipFx';d.textContent=(f.lane?'+ ':'')+f.text;if(f.power!==undefined)d.title=Ships.powerText(f.power,Ships.defaultAlloc(key),self.cascadeMaxDist);card.appendChild(d);});
+    Ships.describe(key).forEach(function(f){var d=document.createElement('div');d.className='shipFx';d.textContent=(f.lane?'+ ':'')+f.text;if(f.power!==undefined)d.title=Ships.powerText(f.power,Ships.defaultAlloc(key),self.cascadeLifecycle,self.cascadeStrength);card.appendChild(d);});
     card.addEventListener('click',function(){if(self.gamePhase==='placement')self.setShipClass(self.currentTeam,key);});
     cards.appendChild(card);
   });
-  ['cyan','magenta','lime'].forEach(function(team,i){
+  ['cyan','magenta','lime','yellow'].forEach(function(team,i){
     if(Ships.isClass(named[i]))self.setShipClass(team,named[i]);
     else if(team!==self.currentTeam)self.setShipClass(team,Ships.ORDER[Math.floor(Math.random()*Ships.ORDER.length)]);
   });
@@ -420,10 +445,11 @@ SpaceStrategyGame.prototype.refreshShipUI=function(){
   while(info.firstChild)info.removeChild(info.firstChild);
   if(key){
     var n=document.createElement('div');n.className='shipName';n.textContent='Ship — '+Ships.CLASSES[key].label;info.appendChild(n);
-    Ships.describe(key,alloc).forEach(function(f){var d=document.createElement('div');d.textContent=(f.lane?'+ ':'')+f.text;if(f.power!==undefined)d.title=Ships.powerText(f.power,alloc,self.cascadeMaxDist);info.appendChild(d);});
+    Ships.describe(key,alloc).forEach(function(f){var d=document.createElement('div');d.textContent=(f.lane?'+ ':'')+f.text;if(f.power!==undefined)d.title=Ships.powerText(f.power,alloc,self.cascadeLifecycle,self.cascadeStrength);info.appendChild(d);});
   }
   var pl=document.getElementById('powerLine'),pw=Ships.powerOf(key);
   pl.innerHTML=key?'<b>Space</b> &mdash; '+(pw?Ships.POWERS[pw].label.toLowerCase()+' ('+Ships.POWERS[pw].cost+'&starf;)':'no power yet'):'<b>Space</b> &mdash; choose a ship';
+  this.refreshCascaderUI(pw==='cascade');
   // the points: only while you are still choosing
   var box=document.getElementById('allocBox');
   while(box.firstChild)box.removeChild(box.firstChild);
@@ -447,6 +473,28 @@ SpaceStrategyGame.prototype.refreshShipUI=function(){
   var btn=document.getElementById('launchBtn');
   btn.disabled=!key; btn.innerHTML=key?'LAUNCH GAME &rarr;':'CHOOSE A SHIP';
 };
+// c3d: the Cascader panel. Shown whenever your current ship carries the cascade power, so the three stats are
+// tunable before every Space press (not just once at setup, like the lane points above). One shared stat set for
+// whoever is flying it, same as the single cascadeSpeed/Lifecycle/Strength the rest of the engine reads - matching
+// the reference's own Speed/Lifecycle/Strength steppers (az.synthesis.is "Cascader" panel).
+var CASCADE_STAT_BOUNDS={speed:[1,4],lifecycle:[1,6],strength:[1,6]};
+SpaceStrategyGame.prototype.refreshCascaderUI=function(show){
+  var self=this,box=document.getElementById('cascaderBox');
+  while(box.firstChild)box.removeChild(box.firstChild);
+  if(!show)return;
+  var head=document.createElement('div');head.className='allocHead';head.textContent='Cascader';box.appendChild(head);
+  [['speed','Speed'],['lifecycle','Lifecycle'],['strength','Strength']].forEach(function(pair){
+    var key=pair[0],prop='cascade'+key.charAt(0).toUpperCase()+key.slice(1),bounds=CASCADE_STAT_BOUNDS[key];
+    var row=document.createElement('div');row.className='allocRow';
+    var l=document.createElement('span');l.className='lane';l.textContent=pair[1];row.appendChild(l);
+    var minus=document.createElement('button');minus.type='button';minus.textContent='−';minus.disabled=self[prop]<=bounds[0];
+    minus.addEventListener('click',function(){self[prop]=Math.max(bounds[0],self[prop]-1);self.refreshShipUI();});row.appendChild(minus);
+    var val=document.createElement('span');val.className='pips';val.style.letterSpacing='0';val.style.width='18px';val.textContent=self[prop];row.appendChild(val);
+    var plus=document.createElement('button');plus.type='button';plus.textContent='+';plus.disabled=self[prop]>=bounds[1];
+    plus.addEventListener('click',function(){self[prop]=Math.min(bounds[1],self[prop]+1);self.refreshShipUI();});row.appendChild(plus);
+    box.appendChild(row);
+  });
+};
 // c3d: one hull shape per class, not just a scaled copy of the same shape - from the recovered ship-picker
 // screenshot: Hermes is a single asymmetric swept blade, Demeter a wide near-symmetric double wing, Athena a
 // layered pair of deltas (a small secondary blade stacked under the main hull). Nose at +Z throughout, since
@@ -466,7 +514,7 @@ function makeHullGeo(key){
 }
 SpaceStrategyGame.prototype.createSpaceships=function(){
   var self=this;
-  ['cyan','magenta','lime'].forEach(function(team){
+  ['cyan','magenta','lime','yellow'].forEach(function(team){
     var tc=self.teamHex(team);
     var ship=new THREE.Mesh(makeHullGeo('hermes'),new THREE.MeshBasicMaterial({color:0xcccccc}));
     var dot=new THREE.Mesh(new THREE.SphereGeometry(.22,6,4),new THREE.MeshBasicMaterial({color:tc}));
@@ -482,7 +530,7 @@ SpaceStrategyGame.prototype.createSpaceships=function(){
   });
 };
 SpaceStrategyGame.prototype.createTeamRings=function(){
-  this._teamRings={cyan:new TeamRing3D(this.scene,0x00ffff),magenta:new TeamRing3D(this.scene,0xff00ff),lime:new TeamRing3D(this.scene,0x00ff00)};
+  this._teamRings={cyan:new TeamRing3D(this.scene,0x00ffff),magenta:new TeamRing3D(this.scene,0xff00ff),lime:new TeamRing3D(this.scene,0x00ff00),yellow:new TeamRing3D(this.scene,0xffff00)};
 };
 
 //-- HQ PLACEMENT
@@ -505,17 +553,10 @@ SpaceStrategyGame.prototype.autoPlaceAIHQs=function(){
   var self=this,usedNodes={};
   if(this._hqsPlaced['cyan']!==undefined)usedNodes[this._hqsPlaced['cyan']]=true;
   var cyanPos=this._hqsPlaced['cyan']!==undefined?this.nodes[this._hqsPlaced['cyan']].position:new THREE.Vector3(0,0,0);
-  ['magenta','lime'].forEach(function(team,idx){
-    var best=-1,bestScore=-Infinity;
-    for(var i=0;i<self.nodes.length;i++){
-      if(usedNodes[i]||self.nodeStates[i])continue;
-      var d=self.nodes[i].position.distanceTo(cyanPos);
-      var d2=0;
-      if(idx>0&&self._hqsPlaced['magenta']!==undefined)d2=self.nodes[i].position.distanceTo(self.nodes[self._hqsPlaced['magenta']].position);
-      var score=d+d2*0.5+Math.random()*30;
-      if(score>bestScore){bestScore=score;best=i;}
-    }
-    if(best!==-1){usedNodes[best]=true;self.placeHQ(best,team);}
+  var weighted=[{pos:cyanPos,weight:1}];                       // each bot stays spread from cyan and every bot placed before it
+  ['magenta','lime','yellow'].forEach(function(team){
+    var best=self.pickFallbackHQ(usedNodes,weighted);
+    if(best!==-1){usedNodes[best]=true;self.placeHQ(best,team);weighted.push({pos:self.nodes[best].position,weight:0.5});}
   });
 };
 // c3d: THE MATCH CLOCK. Fixed length, no rounds (the user's call: "a timer... maybe 15 or 20 minutes" - 15 is the
@@ -538,7 +579,7 @@ SpaceStrategyGame.prototype.endMatch=function(){
 SpaceStrategyGame.prototype.startGame=function(){
   if(!this.ships[this.currentTeam])return;                       // c3d: choose a ship first
   var self=this;
-  ['cyan','magenta','lime'].forEach(function(t){if(!self.ships[t])self.setShipClass(t,Ships.ORDER[Math.floor(Math.random()*Ships.ORDER.length)]);});
+  ['cyan','magenta','lime','yellow'].forEach(function(t){if(!self.ships[t])self.setShipClass(t,Ships.ORDER[Math.floor(Math.random()*Ships.ORDER.length)]);});
   this.gamePhase='playing'; this.matchMs=this.matchMinutes*60000; this.updateTimer(0);
   document.getElementById('placementOverlay').style.display='none';
   document.body.classList.remove('placement-phase');
@@ -549,7 +590,7 @@ SpaceStrategyGame.prototype.startGame=function(){
 };
 
 //-- HELPERS
-SpaceStrategyGame.prototype.teamHex=function(t){return t==='cyan'?0x00ffff:t==='magenta'?0xff00ff:0x00ff00;};
+SpaceStrategyGame.prototype.teamHex=function(t){return t==='cyan'?0x00ffff:t==='magenta'?0xff00ff:t==='lime'?0x00ff00:0xffff00;};
 SpaceStrategyGame.prototype.showHint=function(msg){var el=document.getElementById('actionHint');el.textContent=msg;el.classList.add('show');clearTimeout(this._hintTimer);var self=this;this._hintTimer=setTimeout(function(){el.classList.remove('show');},2400);};
 SpaceStrategyGame.prototype.updateClusterCount=function(){var self=this;var n=Object.keys(this.nodeStates).filter(function(k){return self.nodeStates[k]===self.currentTeam;}).length;document.getElementById('clusterCount').textContent=n;document.getElementById('collectedCount').textContent=this.teamStars[this.currentTeam]||0;};
 SpaceStrategyGame.prototype.updateEdgesForNode=function(nodeId){
@@ -745,7 +786,7 @@ SpaceStrategyGame.prototype.scoreGraph=function(){
     edges:this.edges.map(function(e){return[e.node1,e.node2];}),
     owner:function(id){return self.nodeStates[id]||null;},hq:hq};
 };
-SpaceStrategyGame.prototype.scoreTable=function(){return Scoring.table(this.scoreGraph(),['cyan','magenta','lime']);};
+SpaceStrategyGame.prototype.scoreTable=function(){return Scoring.table(this.scoreGraph(),['cyan','magenta','lime','yellow']);};
 // c3d: the full breakdown (Total/Distance/Number/HQ per team) is read off the recovered c3d_win.png - every row there
 // does carry a number per column, not just the Total. Compact mode ("just the colored part": the user's own words)
 // keeps the same grid and hides everything but the Total+team-name column, so switching never rebuilds the DOM.
@@ -790,40 +831,54 @@ SpaceStrategyGame.prototype.usePowerForTeam=function(team){        // true if th
   if(team===this.currentTeam)this.showHint((Ships.CLASSES[this.ships[team]]||{label:'This ship'}).label+' has no power yet');
   return false;
 };
-// What a cascade would claim from here: free nodes within `depth` links of the team's territory, and how many hold a star.
-SpaceStrategyGame.prototype.cascadeReach=function(team){
-  var depth=this.cascadeMaxDist,seen={},frontier=[],nodes=0,stars=0,k,self=this;
-  for(k in this.nodeStates)if(this.nodeStates[k]===team){seen[+k]=true;frontier.push(+k);}
-  for(var d=1;d<=depth;d++){
+// The best up-to-`limit` free neighbours of a node to branch a cascade front into: a star first, then whichever
+// leads toward the most further free nodes - not every touching line unconditionally. This is what Strength caps.
+SpaceStrategyGame.prototype.rankCascadeTargets=function(nodeId,visited,limit){
+  var self=this,cand=[];
+  this.nodes[nodeId].userData.connectedNodes.forEach(function(nb){
+    if((nb in visited)||self.nodeStates[nb]||self.nodes[nb].userData.isHQ)return;
+    var further=0;
+    self.nodes[nb].userData.connectedNodes.forEach(function(n2){if(!(n2 in visited)&&!self.nodeStates[n2])further++;});
+    cand.push({id:nb,star:self.nodes[nb].userData.isCluster?1:0,further:further});
+  });
+  cand.sort(function(a,b){return (b.star-a.star)||(b.further-a.further);});
+  return cand.slice(0,limit).map(function(c){return c.id;});
+};
+// What a cascade would claim from here: free nodes reachable within Lifecycle links of the team's territory,
+// branching at most Strength-wide per node, and how many hold a star.
+SpaceStrategyGame.prototype.cascadeReach=function(team,lifecycle,strength){
+  lifecycle=lifecycle==null?this.cascadeLifecycle:lifecycle; strength=strength==null?this.cascadeStrength:strength;
+  var self=this,visited={},frontier=[],nodes=0,stars=0,k;
+  for(k in this.nodeStates)if(this.nodeStates[k]===team){visited[+k]=true;frontier.push(+k);}
+  for(var d=1;d<=lifecycle;d++){
     var next=[];
-    frontier.forEach(function(u){self.nodes[u].userData.connectedNodes.forEach(function(nb){
-      if(seen[nb]||self.nodeStates[nb]||self.nodes[nb].userData.isHQ)return;
-      seen[nb]=true;next.push(nb);nodes++;if(self.nodes[nb].userData.isCluster)stars++;
-    });});
+    frontier.forEach(function(u){
+      self.rankCascadeTargets(u,visited,strength).forEach(function(nb){
+        if(visited[nb])return; visited[nb]=true;next.push(nb);nodes++;if(self.nodes[nb].userData.isCluster)stars++;
+      });
+    });
     frontier=next;
   }
   return{nodes:nodes,stars:stars};
 };
 SpaceStrategyGame.prototype.useCascade=function(){return this.useCascadeForTeam(this.currentTeam);};
 SpaceStrategyGame.prototype.useCascadeForTeam=function(team){
-  var P=Ships.POWERS.cascade,CASCADE_DEPTH=this.cascadeMaxDist,stars=this.teamStars[team]||0,mine=team===this.currentTeam;
+  var P=Ships.POWERS.cascade,LIFECYCLE=this.cascadeLifecycle,STRENGTH=this.cascadeStrength,SPEED=this.cascadeSpeed;
+  var stars=this.teamStars[team]||0,mine=team===this.currentTeam;
   if(stars<P.cost){if(mine)this.showHint('Need '+P.cost+' ★ for cascade');return false;}
-  var reach=this.cascadeReach(team);
-  if(!reach.nodes){if(mine)this.showHint('Cascade has nowhere to go: no free node within '+CASCADE_DEPTH+' links of your nodes. Stars kept.');return false;}
+  var reach=this.cascadeReach(team,LIFECYCLE,STRENGTH);
+  if(!reach.nodes){if(mine)this.showHint('Cascade has nowhere to go: no free node within reach of your nodes. Stars kept.');return false;}
   this.teamStars[team]-=P.cost; if(mine)document.getElementById('collectedCount').textContent=this.teamStars[team];
   var visited={};
   for(var k in this.nodeStates)if(this.nodeStates[k]===team)visited[+k]=0;
   this._cascadeVisited=visited;this._cascadeTeam=team;
-  var seeded={};
+  var seeded={},self=this;
   for(var k in visited){
-    var nId=+k,nbs=this.nodes[nId].userData.connectedNodes;
-    for(var i=0;i<nbs.length;i++){
-      var nb=nbs[i];
-      if(!(nb in visited)&&!this.nodeStates[nb]){
-        var ek=Math.min(nId,nb)+','+Math.max(nId,nb);
-        if(!seeded[ek]){seeded[ek]=true;this.spawnCascadeFront(nId,nb,team,1,CASCADE_DEPTH);}
-      }
-    }
+    var nId=+k;
+    this.rankCascadeTargets(nId,visited,STRENGTH).forEach(function(nb){
+      var ek=Math.min(nId,nb)+','+Math.max(nId,nb);
+      if(!seeded[ek]){seeded[ek]=true;self.spawnCascadeFront(nId,nb,team,1,LIFECYCLE,SPEED,STRENGTH);}
+    });
   }
   if(mine)this.showHint('⚡ Cascade: up to '+reach.nodes+' node'+(reach.nodes===1?'':'s')+', '+reach.stars+' with a star');
   return true;
@@ -874,10 +929,13 @@ function makeBurstGeo(){
   geo.setIndex(idx);
   return geo;
 }
-SpaceStrategyGame.prototype.spawnCascadeFront=function(fromId,toId,team,depth,maxDepth){
-  depth=depth||1;maxDepth=maxDepth||2;
+// speed/strength: the triggering team's live Cascader stats, carried on every front so a wave started with one
+// tuning keeps that tuning for its whole life even if the panel is changed (or another cascade triggered) mid-flight.
+// speed 2 (the default) travels at the ship's own base pace; each point is +/-25%, same scale ships.js uses for lanes.
+SpaceStrategyGame.prototype.spawnCascadeFront=function(fromId,toId,team,depth,maxDepth,speed,strength){
+  depth=depth||1;maxDepth=maxDepth||2;speed=speed||Ships.POWERS.cascade.speedDefault;strength=strength||Ships.POWERS.cascade.strengthDefault;
   var p1=this.nodes[fromId].position,p2=this.nodes[toId].position;
-  var dist=p1.distanceTo(p2),travelTime=dist/SHIP_SPEED*1000;
+  var dist=p1.distanceTo(p2),travelTime=dist/SHIP_SPEED*1000/(speed*0.5);
   var coreMat=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:1.0,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,depthWrite:false});
   var core=new THREE.Mesh(makeBurstGeo(),coreMat);core.userData.spin=(Math.random()-0.5)*0.006;core.scale.setScalar(1.3);
   var haloGeo=new THREE.PlaneGeometry(2.0,2.0);
@@ -885,7 +943,7 @@ SpaceStrategyGame.prototype.spawnCascadeFront=function(fromId,toId,team,depth,ma
   var halo=new THREE.Mesh(haloGeo,haloMat);core.add(halo);core.userData.halo=halo;
   var group=new THREE.Group();group.add(core);group.position.copy(p1);group.renderOrder=5;
   this.scene.add(group);
-  this._cascadeFronts.push({fromId:fromId,toId:toId,progress:0,travelTime:travelTime,mesh:group,core:core,team:team,depth:depth,maxDepth:maxDepth,spin:Math.random()*Math.PI*2});
+  this._cascadeFronts.push({fromId:fromId,toId:toId,progress:0,travelTime:travelTime,mesh:group,core:core,team:team,depth:depth,maxDepth:maxDepth,speed:speed,strength:strength,spin:Math.random()*Math.PI*2});
 };
 SpaceStrategyGame.prototype.updateCascade=function(dtMs){
   if(!this._cascadeFronts.length)return;
@@ -909,14 +967,10 @@ SpaceStrategyGame.prototype.updateCascade=function(dtMs){
           var n=this.nodes[toId];n.material.color.setHex(this.teamHex(f.team));n.userData.outline.visible=true;
           this.nodeStates[toId]=f.team;this.nodeReinf[toId]=0;this.updateEdgesForNode(toId);this.updateClusterCount();
           if(f.depth<f.maxDepth){
-            var nbs=this.nodes[toId].userData.connectedNodes;
-            for(var j=0;j<nbs.length;j++){
-              var nb=nbs[j];
-              if(!(nb in this._cascadeVisited)&&!this.nodeStates[nb]&&!this.nodes[nb].userData.isHQ){
-                var ek2='e'+Math.min(toId,nb)+','+Math.max(toId,nb);
-                if(!this._cascadeVisited[ek2]){this._cascadeVisited[ek2]=true;this.spawnCascadeFront(toId,nb,f.team,f.depth+1,f.maxDepth);}
-              }
-            }
+            self.rankCascadeTargets(toId,self._cascadeVisited,f.strength).forEach(function(nb){
+              var ek2='e'+Math.min(toId,nb)+','+Math.max(toId,nb);
+              if(!self._cascadeVisited[ek2]){self._cascadeVisited[ek2]=true;self.spawnCascadeFront(toId,nb,f.team,f.depth+1,f.maxDepth,f.speed,f.strength);}
+            });
           }
         }
       }
@@ -927,7 +981,7 @@ SpaceStrategyGame.prototype.updateCascade=function(dtMs){
 
 
 //-- AI
-SpaceStrategyGame.prototype.initAI=function(){var self=this;['magenta','lime'].forEach(function(team,idx){setTimeout(function(){self.scheduleAI(team);},1200+idx*700);});};
+SpaceStrategyGame.prototype.initAI=function(){var self=this;['magenta','lime','yellow'].forEach(function(team,idx){setTimeout(function(){self.scheduleAI(team);},1200+idx*700);});};
 SpaceStrategyGame.prototype.scheduleAI=function(team){var self=this;if(this.gamePhase!=='playing')return;var delay=2200+Math.random()*2400;this._aiTimers[team]=setTimeout(function(){self.runAITick(team);self.scheduleAI(team);},delay);};
 SpaceStrategyGame.prototype.runAITick=function(team){
   if(this.gamePhase!=='playing')return;var ship=this.spaceships[team];if(!ship)return;if(ship.userData.moving)return;
@@ -953,7 +1007,6 @@ SpaceStrategyGame.prototype.setupControls=function(){
   var self=this;
   document.querySelectorAll('.colorBtn').forEach(function(btn){btn.addEventListener('click',function(){document.querySelector('.colorBtn.active').classList.remove('active');btn.classList.add('active');self.currentTeam=btn.dataset.color;self.updateClusterCount();self.refreshShipUI();});});
   document.getElementById('reinforceSlider').addEventListener('input',function(e){self.maxReinf=+e.target.value;document.getElementById('reinforceVal').textContent=e.target.value;});
-  document.getElementById('cascadeDistSlider').addEventListener('input',function(e){self.cascadeMaxDist=+e.target.value;document.getElementById('cascadeDistVal').textContent=e.target.value;self.refreshShipUI();});
   document.getElementById('claimSlider').addEventListener('input',function(e){self.claimDuration=+e.target.value;document.getElementById('claimVal').textContent=e.target.value;});
   document.getElementById('timerSlider').addEventListener('input',function(e){self.matchMinutes=+e.target.value;document.getElementById('timerVal').textContent=e.target.value;if(self.matchMs!=null)self.matchMs=self.matchMinutes*60000;});
   document.addEventListener('keydown',function(e){if(e.code==='Space'&&self.gamePhase==='playing'){e.preventDefault();self.usePower();}});
@@ -1025,7 +1078,7 @@ SpaceStrategyGame.prototype.animate=function(){
   }
   // Update ring orientations every frame (vertical flat ring, normal points toward ship)
   var self2=this;
-  ['cyan','magenta','lime'].forEach(function(team){var ring=self2._teamRings[team];if(ring&&ring.activeNodeId!==null)ring.update(self2.nodes);});
+  ['cyan','magenta','lime','yellow'].forEach(function(team){var ring=self2._teamRings[team];if(ring&&ring.activeNodeId!==null)ring.update(self2.nodes);});
   this.updateCascade(dtMs);
   this.updateNovas(dtMs);
   this.updateTimer(dtMs);

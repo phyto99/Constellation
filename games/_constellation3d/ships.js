@@ -28,10 +28,14 @@ const CLASSES = {
   athena:  { label: 'Athena',  epithet: 'the strategist', lane: 'steal', power: 'nova',    look: [1.35, 1, 1] },      // a broad shield
   demeter: { label: 'Demeter', epithet: 'the harvester',  lane: 'move',  power: null,      look: [1.15, 1.25, 1] },   // a deep hull
 };
-// The powers. cascade: claims free nodes outward from your territory, `depth` links deep. nova: explodes every star
-// within a radius of your ship; the radius is radiusBase plus radiusPerPip for each point you put in Steal.
+// The powers. cascade: claims free nodes outward from your territory. Tunable per-trigger (not fixed): Speed how fast
+// each claim-front travels node to node, Lifecycle how many links deep it reaches, Strength how many of a node's
+// touching free lines it branches down at once (the best ones - a star first, then whichever leads toward more free
+// nodes - not every line unconditionally). Defaults below are what a fresh ship starts tuned to.
+// nova: explodes every star within a radius of your ship; the radius is radiusBase plus radiusPerPip for each point
+// you put in Steal.
 const POWERS = {
-  cascade: { label: 'Cascade', cost: 2, depth: 2 },
+  cascade: { label: 'Cascade', cost: 2, speedDefault: 2, lifecycleDefault: 2, strengthDefault: 2 },
   nova:    { label: 'Nova',    cost: 2, radiusBase: 50, radiusPerPip: 25 },
 };
 
@@ -73,10 +77,10 @@ function describe(key, alloc) {
     : `Space: Nova (${POWERS.nova.cost} stars)` });
   return out;
 }
-// The one-line meaning of a power, for a tooltip or the Team panel. cascadeDepth: the game's own Cascade Distance
-// setting (live, not fixed) overrides POWERS.cascade.depth when the caller has one; omit it to describe the default.
-function powerText(p, alloc, cascadeDepth) {
-  if (p === 'cascade') return `claims free nodes out from your territory, ${cascadeDepth || POWERS.cascade.depth} links deep`;
+// The one-line meaning of a power, for a tooltip or the Team panel. lifecycle/strength: the ship's own live Cascader
+// stats override the defaults when the caller has them; omit either to describe the default.
+function powerText(p, alloc, lifecycle, strength) {
+  if (p === 'cascade') return `claims free nodes out from your territory, ${lifecycle || POWERS.cascade.lifecycleDefault} links deep, ${strength || POWERS.cascade.strengthDefault} branches per node`;
   if (p === 'nova') return `explodes every star within ${novaRadius(alloc || emptyAlloc())} of your ship (more with Steal points)`;
   return 'nothing yet';
 }
