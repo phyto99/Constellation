@@ -234,7 +234,16 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
   const SECS = { mysteryResults: 8, shopping: 120, assembly: 70, preview: 6 };
   const AFTER_LAST_CLOSE = 1800;                  // a beat to see the last movie close before the next screen
   let S = null;                                   // the true state; the screen only ever shows H.view(S, ME)
-  let cfgUI = { teams: 4, timers: true };
+  // The settings the admin's link carries (game.js: fields): one URL parameter per field key; a missing or unusable one means the
+  // default. Same rule as GameDef.coerce in the platform (a whole number is rounded and clamped; a checkbox is "true" or "false").
+  const SETTING = (() => {
+    const q = new URLSearchParams(location.search);
+    const num = (key, lo, hi, dflt) => { const raw = q.get(key), n = raw !== null && raw.trim() !== '' ? Number(raw) : NaN; return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : dflt; };
+    const bool = (key, dflt) => { const v = q.get(key); return v === 'true' ? true : v === 'false' ? false : dflt; };
+    return { teams: num('teams', 3, 6, 4), timers: bool('timers', true), seed: num('seed', 0, 4294967295, 0),
+      mysterySeconds: num('mysterySeconds', 10, 120, 40), openSeconds: num('openSeconds', 30, 300, 100), windowSeconds: num('windowSeconds', 3, 30, 9), incrementSeconds: num('incrementSeconds', 1, 10, 3) };
+  })();
+  let cfgUI = { teams: SETTING.teams, timers: SETTING.timers };
   let ui = {};
   let timer = null;                               // { end, total }: the phase countdown outside the auctions
   let hold = null;                                // a screen shown a little longer: { until, season, week, events }
@@ -244,9 +253,10 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
   const shownFrac = {};
 
   function newGame() {
-    const fixed = parseInt(new URLSearchParams(location.search).get('seed'), 10);      // ?seed=N replays the same deal
-    S = H.init({ teams: cfgUI.teams, scottishCount: cfgUI.teams * 5, bids: 12, timing: { paced: cfgUI.timers } },
-      { seed: Number.isInteger(fixed) ? fixed >>> 0 : (Math.random() * 4294967295) >>> 0, humans: [ME] });
+    S = H.init({ teams: cfgUI.teams, scottishCount: cfgUI.teams * 5, bids: 12, timing: { paced: cfgUI.timers,        // ?seed=N replays the same deal
+        mystery: { totalMs: SETTING.mysterySeconds * 1000 },
+        scottish: { totalMs: SETTING.openSeconds * 1000, windowMs: SETTING.windowSeconds * 1000, incrementMs: SETTING.incrementSeconds * 1000 } } },
+      { seed: SETTING.seed > 0 ? SETTING.seed : (Math.random() * 4294967295) >>> 0, humans: [ME] });
     RING.season = null; ui = { tab: 'directors', dir: null, err: '', seen: {}, looking: [], fresh: [], reveal: {}, open: null, mk: {}, logTeam: ME, award: 0 };
     timer = null; hold = null; clockAt = performance.now(); closedAt = null; lastScreen = null;
     Object.keys(shownFrac).forEach(k => { delete shownFrac[k]; });
@@ -433,7 +443,7 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
 
   // ── welcome ────────────────────────────────────────────────────────────────
   function welcome() {
-    return '<div class="flash-container svelte-lfpzt5" id="flashes"></div><div class="welcome"><img class="logo" src="../../../shared/covers/hollywood-cover.webp" alt="" onerror="this.outerHTML=\'<h1 style=font-size:3.4em>HOLLYWOOD</h1>\'">' +
+    return '<div class="flash-container svelte-lfpzt5" id="flashes"></div><div class="welcome"><img class="logo" src="assets/cover.webp" alt="" onerror="this.outerHTML=\'<h1 style=font-size:3.4em>HOLLYWOOD</h1>\'">' +
       '<p>YOU ARE <b style="color:' + teamOf(ME).hex + '">' + teamOf(ME).name.toUpperCase() + '</b></p>' +
       '<div class="row">STUDIOS ' + [3, 4, 5, 6].map(n => '<span class="pill' + (cfgUI.teams === n ? ' on' : '') + '" data-teams="' + n + '">' + n + '</span>').join('') + '</div>' +
       '<div class="row"><span class="pill' + (cfgUI.timers ? ' on' : '') + '" id="timers">TIMERS ' + (cfgUI.timers ? 'ON' : 'OFF') + '</span></div>' +
@@ -913,6 +923,8 @@ svg.hex { width:15px; height:15px; vertical-align:middle; }
   };
   $('#timers-top').textContent = 'TIMERS ON';
   window.__hollywood = { get S() { return S; }, go, act, newGame, B, H, D, mutate(fn) { S = fn(S); render(); } };   // the tests drive the page through this
+  // What is in force, in the admin's terms: test/solo.mjs checks this equals what the link asked for (see game.js).
+  window.craetioSettings = () => { const c = S.config, tm = c.timing; return { teams: c.teams, timers: tm.paced, seed: SETTING.seed, mysterySeconds: tm.mystery.totalMs / 1000, openSeconds: tm.scottish.totalMs / 1000, windowSeconds: tm.scottish.windowMs / 1000, incrementSeconds: tm.scottish.incrementMs / 1000 }; };
   newGame();
 })();
 </script>

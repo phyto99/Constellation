@@ -86,6 +86,7 @@ Validated when it loads (`game/lib/game-def.js`); every mistake is reported at o
 | Field | Meaning |
 |---|---|
 | `key`, `roomType`, `label`, `description`, `maxPlayers` | names and capacity. `roomType` = folder name |
+| `kind`, `launch` | `kind: 'solo'` = one person, one page, **no room** (see "A solo game"); `launch` = its page's address relative to the admin page. Leave `kind` out for a game played together in a room |
 | `teamSupport`, `teamsVia` | `'room'`: the room stores `config.teamColors`. `'url'`: the colours travel in `joinPath`'s URL only |
 | `fields` | settings: `number` (min, max), `checkbox`, `select`, `text`, `url`, each with `label` and `default`. `map`, `multipliers`, `ai-bots` need a hand-written admin panel |
 | `joinPath(roomId, cfg, runtime)` | the URL players open |
@@ -126,6 +127,34 @@ Constellation, GOLAD and Centauri are still classes in `server.js` (`legacyRoom`
 
 ---
 
+## A solo game
+
+A game one person plays on one page (Hollywood is the first) needs no room, seats or teams, but it still belongs in the admin so that
+everything is reached the same way. Declare it with `kind: 'solo'` in `games/<id>/game.js` (the folder has no leading underscore):
+
+```js
+defineGame({ key: 'MyGame', roomType: 'mygame', kind: 'solo', launch: 'mygame/', label: ..., description: ..., maxPlayers: 1, teamSupport: false,
+  fields: [ { key: 'lives', type: 'number', label: 'Lives', default: 3, min: 1, max: 9 }, ... ],   // standard fields only
+  routes: [ { use: '/mygame', dir: 'games/mygame' } ],                                             // /mygame redirects to /mygame/ (index.html)
+  admin: { option: 'MyGame', status: 'live', panel: 'auto' },
+  test: { players: 1, create: { lives: 5 }, patch: { lives: 2 } } });
+```
+
+What the platform does: the admin lists it in the create dropdown (the button says **Open**), builds its settings panel from `fields`, and shows a
+**link** that follows every change. It is not in the join list or the lobby (those are for rooms) and has no `rules`, `room`, `shell`, `joinPath`,
+`kick` or `assignTeam`. The platform builds `joinPath` itself: `launch` joined to wherever the admin is served (`/mygame/` beside the admin on
+`:2567`, `/game/mygame/` behind the gateway), plus one URL parameter per field key for every setting that differs from its default.
+
+What the page must do (the contract `test/solo.mjs` proves, for every setting at and beyond its limits):
+1. Read each setting from the query string by its field key; a missing or unusable value means the field's `default`, a number is rounded if the
+   field is whole and clamped to `min`..`max`, a checkbox is `true` or `false`, a select must be one of its options (all as `GameDef.coerce`).
+2. Expose `window.craetioSettings = () => ({ <field key>: <the value in force>, ... })`, reading what the game really runs with, not what was asked.
+3. Load from its folder with relative paths (`assets/x.png`, `engine.js`), so it works at `/mygame/` and at `/game/mygame/`.
+
+A solo game can become a room game later: add `rules` or `room`, remove `kind` and `launch`, add `shell` and `joinPath`; its fields stay as they are.
+
+---
+
 ## The checks, and what each one is for
 
 `npm run check` (about a minute; it starts its own servers on free ports, so it never collides with a server you or another session already has on :2567 / :3000). `-- --quick`: only the parts needing no server. `-- --full`: also the older
@@ -139,6 +168,7 @@ browser suites (smoke, lobby end-to-end).
 | `node test/sim.test.mjs` | the simulator really fails on 18 kinds of broken rules |
 | `node test/rooms.mjs [id]` | every room keeps the platform's promises (P-numbers), with real clients and an admin; for rules games, a whole game over sockets, replayed from its seed |
 | `node test/browser.mjs` | the admin panel, room creation, and the player page, in real browsers through the gateway |
+| `node test/solo.mjs [id]` | every solo game: its page loads cleanly, honours the link the admin builds (each setting at and beyond its limits), and the admin's dropdown, **Open** button, panel and live link lead to a page in exactly that state |
 | `node test/teams.test.mjs`, `roster.test.mjs`, `gamedef.test.mjs`, `golad.test.mjs` | the libraries, and GOLAD's rules against the code they replaced |
 
 `test/rooms.mjs` has a `KNOWN` table for a promise a game does not keep yet: it never fails the run, but goes red the

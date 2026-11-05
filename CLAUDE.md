@@ -23,6 +23,7 @@ A multiplayer educational game used as a transparent medium for cognitive develo
 ## GAMES (the platform that runs every game)
 
 A game is one folder: `games/<id>/game.js` (the manifest), `rules.js` (pure rules), a player page. **Read `GAME_INTEGRATION.md` before adding or changing one.**
+- A game one person plays on one page (Hollywood) is `kind: 'solo'`: no room; the admin edits its settings and gives out a link that carries them (GAME_INTEGRATION.md, "A solo game"; `test/solo.mjs`).
 - New game: `npm run games:new -- <id> "<Label>"`, edit, `npm run games:sync`, `npm run check`. After editing any `game.js`, run `npm run games:sync` (the registry and the lobby tables are generated from it).
 - Team colours go through `lib/teams.js` only; nothing else packs or unpacks a colour.
 - Everything the server `require`s must live inside `game/` (it ships as its own repo).

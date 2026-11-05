@@ -1147,6 +1147,25 @@
             </div>
         </div>
 
+        <!-- A solo game has no room: this pane edits its settings and hands out the link that carries them (showSolo) -->
+        <div id="solo-content" style="display: none;">
+            <div style="padding: 20px;">
+                <h2 id="solo-title" style="margin: 0 0 4px;"></h2>
+                <p id="solo-description" style="margin: 0 0 16px; color: #666; font-size: 13px;"></p>
+                <div id="solo-panels"></div>
+                <div class="settings-section" id="solo-launch">
+                    <h3>Link</h3>
+                    <div style="display: flex; gap: 8px; align-items: center;">
+                        <input type="text" id="solo-link" readonly style="flex: 1; font-family: monospace; font-size: 12px;" onclick="this.select()">
+                        <button id="solo-copy-btn" onclick="copySoloLink()">Copy</button>
+                        <a id="solo-open" href="#" target="_blank" rel="noopener" style="white-space: nowrap;">Open &#8599;</a>
+                    </div>
+                    <div style="margin-top: 6px; font-size: 12px; color: #666;">Solo: there is no room to manage. Whoever opens this link plays alone with the settings above.</div>
+                </div>
+                <button onclick="closeSolo()" style="margin-top: 14px; padding: 8px 16px; background: #6b7280; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 13px;">&larr; Back</button>
+            </div>
+        </div>
+
         <!-- Panels injected here dynamically by AdminShell -->
         <div id="panel-mount"></div>
 
@@ -2716,6 +2735,7 @@ Based on the strategy description above, generate the complete JSON configuratio
         }
 
         function selectRoom(roomId) {
+            hideSolo();
             console.log('Selected room:', roomId);
             const alreadyHere = selectedRoomId === roomId;   // re-selecting the room you are on must not overwrite what you are typing
             selectedRoomId = roomId;
@@ -3507,6 +3527,7 @@ Based on the strategy description above, generate the complete JSON configuratio
         // ────────────────────────────────────────────────────────────────────────
 
         function deselectRoom() {
+            hideSolo();
             selectedRoomId = null;
             document.getElementById('no-game-selected').style.display = 'block';
             document.getElementById('game-content').style.display = 'none';
@@ -3558,6 +3579,8 @@ Based on the strategy description above, generate the complete JSON configuratio
         }
 
         async function createGame() {
+            const picked = GAME_REGISTRY[document.getElementById('game-type').value];
+            if (picked && picked.kind === 'solo') return showSolo(picked.key);            // a solo game has no room to create
             if (!client || !currentRoom) {
                 alert('Not connected to server. Please wait or click Reconnect.');
                 return;
@@ -3921,6 +3944,7 @@ Based on the strategy description above, generate the complete JSON configuratio
         let settingsUpdateTimeout = null;
 
         function sendSettingsUpdate() {
+            if (currentSolo) return updateSoloLink();
             if (!currentRoom || !selectedRoomId) return;
 
             // Debounce settings updates to prevent excessive server calls
@@ -3979,14 +4003,16 @@ Based on the strategy description above, generate the complete JSON configuratio
                     return '';
                 };
                 const fields = game.fields.filter(f => GameDef.STANDARD_FIELDS.includes(f.type));
+                const isSolo = game.kind === 'solo';
                 const panel = document.createElement('div');
                 panel.id = prefix + '-settings';
                 panel.className = 'settings-section';
                 panel.style.display = 'none';
                 panel.innerHTML = '<h3>' + esc(game.label) + ' Settings</h3><div class="settings-grid">' +
                     fields.map(f => '<div class="form-group">' + control(f) + '</div>').join('') +
-                    '</div><div style="margin-top:4px;font-size:12px;color:#666;"><span id="' + prefix + '-status">Settings saved automatically</span></div>';
-                before.parentNode.insertBefore(panel, before);
+                    '</div><div style="margin-top:4px;font-size:12px;color:#666;"><span id="' + prefix + '-status">' + (isSolo ? 'The link below carries these' : 'Settings saved automatically') + '</span></div>';
+                if (isSolo) document.getElementById('solo-panels').appendChild(panel);
+                else before.parentNode.insertBefore(panel, before);
 
                 GAME_PANEL_MAP[key] = panel.id;
                 SETTINGS_STATUS_ELS[key] = prefix + '-status';
@@ -4016,6 +4042,49 @@ Based on the strategy description above, generate the complete JSON configuratio
             }
         }
         document.addEventListener('DOMContentLoaded', installAutoPanels);
+
+        // ── Solo games (kind: 'solo' in game.js): no room, so Create opens a pane with the settings and a link ────────────────
+        let currentSolo = null;                                  // the key of the solo game the main pane is showing, if any
+        function showSolo(key) {
+            const game = GAME_REGISTRY[key];
+            currentSolo = key;
+            selectedRoomId = null;
+            for (const id of ['no-game-selected', 'game-content', 'locked-notice']) document.getElementById(id).style.display = 'none';
+            document.getElementById('solo-content').style.display = 'block';
+            document.getElementById('solo-title').textContent = game.label;
+            document.getElementById('solo-description').textContent = game.description;
+            for (const g of Object.values(GAME_REGISTRY)) if (g.kind === 'solo') document.getElementById('auto-' + g.roomType + '-settings').style.display = g.key === key ? '' : 'none';
+            updateSoloLink();
+        }
+        function hideSolo() {
+            if (!currentSolo) return;
+            currentSolo = null;
+            document.getElementById('solo-content').style.display = 'none';
+        }
+        function closeSolo() { hideSolo(); deselectRoom(); }
+        function updateSoloLink() {                              // the link is rebuilt from the panel's values every time: it can never be stale
+            if (!currentSolo) return;
+            const url = GAME_REGISTRY[currentSolo].joinPath(null, ADMIN_SETTINGS_ADAPTERS[currentSolo].readSettings(), location.href);
+            document.getElementById('solo-link').value = url;
+            document.getElementById('solo-open').href = url;
+        }
+        function copySoloLink() {
+            const link = document.getElementById('solo-link').value, btn = document.getElementById('solo-copy-btn'), original = 'Copy';
+            navigator.clipboard.writeText(link).then(() => {
+                btn.textContent = 'Copied ✓';
+                setTimeout(() => { btn.textContent = original; }, 1500);
+            }).catch(() => {
+                document.getElementById('solo-link').select();
+                alert('Could not copy automatically - the link is selected, press Ctrl+C.');
+            });
+        }
+        // The Create button says what it will do: a solo game is opened, not created.
+        function syncCreateForm() {
+            const picked = GAME_REGISTRY[document.getElementById('game-type').value], solo = !!picked && picked.kind === 'solo';
+            document.getElementById('create-btn').textContent = solo ? 'Open' : 'Create';
+            document.getElementById('game-name').style.display = solo ? 'none' : '';
+        }
+        document.addEventListener('DOMContentLoaded', () => { document.getElementById('game-type').addEventListener('change', syncCreateForm); syncCreateForm(); });
 
         function sendSettingsUpdateImmediate() {
             if (!currentRoom || !selectedRoomId) return;

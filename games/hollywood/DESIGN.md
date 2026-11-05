@@ -1,10 +1,10 @@
 # Hollywood (solo rebuild): what is fact, what is invented
 
 Source of everything marked FACT: `../_hollywood-ref/` (the original client bundle, screenshots, the channel, two essays). See `../_hollywood-ref/RECOVERED_RULES.md`.
-Run it: `node game/games/_hollywood/serve.mjs` (a dev server that never caches, so an edited engine is never shown against a newer page), then open `http://localhost:8137/game/games/_hollywood/solo.html` (`?seed=N` replays a deal).
+Run it: `node game/games/hollywood/serve.mjs` (a dev server that never caches, so an edited engine is never shown against a newer page), then open `http://localhost:8137/game/games/hollywood/index.html` (`?seed=N` replays a deal). Through the platform the game server serves it at `/hollywood/` (and `/game/hollywood/` behind the gateway).
 Tests: `node test/hollywood_engine.mjs` (rules, personalities, bots, whole-game scans) and `node test/hollywood_solo.mjs` (plays a whole game in a browser, timers off and then on; `HW_SHOTS=dir` keeps screenshots) and `node test/hollywood_tabs.mjs` (clicks every tab and item over six deals, makes offers, and fails on any error or "undefined"). Count the ok lines and read the exit code.
 
-Folder is `_hollywood` (underscore) because the server throws on any folder in `game/games/` without a `game.js`. To go live: rename to `hollywood`, add `game.js` and a `room.js` (the engine runs on the server, clients send actions), and `npm run games:sync`.
+Folder is `hollywood`: a **solo game** in the platform (`game.js`, `kind: 'solo'`: no room, no seats). The admin panel lists it (pick Hollywood, press Open): seven settings and a link that carries them. Multiplayer is still not built (it needs a `room.js` that runs the engine on the server; the engine is pure and ready for it) and stays after enough solo playtesting, as decided. The link is `/hollywood/?teams=5&incrementSeconds=5`: one URL parameter per setting, only those that differ from the default; the page reads them back with the same clamping as the platform (`SETTING` in `index.html`) and reports what is in force through `window.craetioSettings()`, which `test/solo.mjs` checks against the link for every setting at and beyond its limits.
 
 ## The rule of the page: nothing the original does not say
 
@@ -18,12 +18,15 @@ The original game never explained itself: you were meant to work the rules out. 
 | `data.js` | constants, team colours, directors / cast / crew, **personalities and their lines** |
 | `engine.js` | the rules: pure, seeded, JSON state; `init / act / advance / tick / view / invariants` |
 | `bots.js` | four personas (balanced, blockbuster, bargain, miser); they bid once in the mystery, haggle like you, trade |
-| `solo.html` | the page (no build step), built on the original's markup and class names |
+| `index.html` | the page (no build step), built on the original's markup and class names; reads its settings from the URL |
+| `game.js` | the manifest: the seven admin settings (below), the page route, the admin entry. `npm run games:sync` copies it into the admin's registry |
 | `assets/css/original-*.css` | the original's own stylesheets, as recovered (only two font URLs replaced) |
 | `assets/posters/` | 67 recovered posters; the 10 missing ones get a generated poster |
 | `assets/directors/ crew/ teams/ genres/` | the recovered portraits and icons (see FACT); `genres/` holds all 8 genre icons, white and grey (space opera is the original file, the other seven were cut out of the screenshots); `alliance.png` is recovered but not used yet |
 
 ## Timing and psychology (every choice, its number and its reason)
+
+**Admin settings (`game.js` fields).** `teams` studios 3-6 (4), `timers` on (true), `seed` 0 = a new deal (0), `mysterySeconds` 10-120 (40) = `timing.mystery.totalMs`, `openSeconds` 30-300 (100) = `timing.scottish.totalMs`, `windowSeconds` 3-30 (9) = `scottish.windowMs`, `incrementSeconds` 1-10 (3) = `scottish.incrementMs`. The defaults are the numbers in `DEFAULTS.timing`; the ranges are mine (invented). The page's own STUDIOS and TIMERS pills still change the first two for the next game, as before.
 
 All the auction numbers live in one place, `DEFAULTS.timing` in `data.js` (and are read nowhere else). The page's other timers are `SECS` at the top of `solo.html`. "FACT" = the original does it (code, CSS or your description); the numbers themselves are INVENTED unless said.
 
