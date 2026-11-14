@@ -1094,6 +1094,30 @@ SpaceStrategyGame.prototype.animate=function(){
 //   &timer=15     match length in minutes (fractional allowed, for a fast test match); default 15, the Settings slider covers 5-30
 //   lib:<id>  (as the map) a map from the library, which is bundled in library/library.js so this works from a file too
 //   nothing: a random featured map from the library (a random cloud if there is no library)
+// c3d: a solo game (game.js, kind:'solo') reports what its URL asked for, coerced the same way GameDef.coerce would -
+// clamped to each field's min/max (and rounded, since all three number fields here are whole numbers), defaulted on
+// anything missing, empty or out of range. This mirrors the fields declared in game.js; it does not touch game state.
+window.craetioSettings=function(){
+  var q=new URLSearchParams(location.search);
+  var numF=function(key,min,max,def){
+    var raw=q.get(key);
+    if(raw===null)return def;
+    var n=raw.trim()!==''?Number(raw):NaN;
+    if(!isFinite(n))return def;
+    return Math.round(Math.min(max,Math.max(min,n)));
+  };
+  var textF=function(key,def){var raw=q.get(key);return raw===null?def:raw;};
+  var selectF=function(key,opts,def){var raw=q.get(key);return raw!==null&&opts.indexOf(raw)>=0?raw:def;};
+  return {
+    map:textF('map',''),
+    seed:numF('seed',0,4294967295,1),
+    nodes:numF('nodes',8,1500,450),
+    fill:selectF('fill',['surface','volume'],'surface'),
+    ships:textF('ships',''),
+    pips:textF('pips',''),
+    timer:numF('timer',5,30,15),
+  };
+};
 var game;
 window.addEventListener('load',function(){
   var C=window.Cmap3d,q=new URLSearchParams(location.search),hash=location.hash.indexOf('#map=')===0?location.hash.slice(5):null,place=q.has('place');
