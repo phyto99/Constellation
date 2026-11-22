@@ -203,13 +203,29 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+// Files that are code, notes, config or data this server keeps, never pages. They are refused (404) before any static handler can serve them:
+// this server serves its own folder, so without this /server.js, /package.json and /game_counter.json were downloadable.
+const PRIVATE_FILES = [
+    /^\/(server|server-bot-ai|compiler|ledger|shoot-gallery)\.js$/i,
+    /^\/package(-lock)?\.json$/i, /^\/game_counter\.json$/i,
+    /\.(md|log|env|pem|ppk|key)$/i,
+    /(^|\/)\.(?!well-known\/)[^/]/,                                                   // any dotfile or dot-folder (except .well-known, which certificate renewal uses)
+    /^\/(node_modules|test|tools|archive|unused)(\/|$)/i,
+];
+app.use((req, res, next) => {
+    let p; try { p = decodeURIComponent(req.path); } catch (e) { return res.status(400).end(); }
+    if (PRIVATE_FILES.some(r => r.test(p))) return res.status(404).end();
+    next();
+});
+
 // Track server start time for deployment info
 const SERVER_START_TIME = new Date();
 
 // Airtable configuration
 const AIRTABLE_BASE_ID = process.env.AIRTABLE_BASE_ID || 'appTD6mhx60nuMHtd';
 const AIRTABLE_TABLE_ID = process.env.AIRTABLE_TABLE_ID || 'tblbareHvl8s0hjAg';
-const AIRTABLE_PERSONAL_ACCESS_TOKEN = process.env.AIRTABLE_PERSONAL_ACCESS_TOKEN || 'patWv1h9n2yFvE2h8j.4b8f9e6a3c2d1b0a9c8d7e6f5a4b3c2d1';
+// No default here: a credential in this file is downloadable and lives in git history. Without the variable the Airtable images are simply absent.
+const AIRTABLE_PERSONAL_ACCESS_TOKEN = process.env.AIRTABLE_PERSONAL_ACCESS_TOKEN || '';
 const AIRTABLE_JSON_FIELD = 'JSON'; // Field name for the JSON data
 const AIRTABLE_NAME_FIELD = 'Name'; // Field name for the map name
 
@@ -218,6 +234,7 @@ const MAPS_FOLDER = path.join(__dirname, 'Constellation maps 2');
 
 // Airtable API helper - handles pagination to get all records
 async function fetchAirtableRecords() {
+    if (!AIRTABLE_PERSONAL_ACCESS_TOKEN) return [];            // not configured: the registry shows the local maps without Airtable's images and tags
     try {
         let allRecords = [];
         let offset = null;
