@@ -10,7 +10,7 @@ defineGame({
   description: 'Game of Life and Death — turn-based cellular automaton (2 players)',
   maxPlayers: 2,
   teamSupport: false,
-  joinPath: (roomId) => `${location.protocol}//${location.host}/golad/${roomId}`,
+  joinPath: (roomId) => GameDef.playUrl(`/golad/${roomId}`),   // under /play behind the gateway (GameDef.playUrl)
   fields: [
     { key: 'boardSize',   type: 'number', label: 'Board Size', sublabel: 'Grid width/height (N×N)', default: 16, min: 8, max: 30 },
     // Additional GOLAD fields (p1Type, p2Type, colors, cellShape, birth, survive, hints, animations)

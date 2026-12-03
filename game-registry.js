@@ -44,7 +44,7 @@ defineGame({
   maxPlayers: 20,
   teamSupport: true,
   teamsVia: 'room',                     // the room stores config.teamColors
-  joinPath: (roomId) => `${location.protocol}//${location.host}/game/${roomId}`,
+  joinPath: (roomId) => GameDef.playUrl(`/game/${roomId}`),   // under /play behind the gateway (GameDef.playUrl)
   fields: [
     { key: 'map',    type: 'map' },
     { key: 'moves',          type: 'number', label: 'Moves',            sublabel: 'Moves per round',         default: 15,  min: 1,  max: 99  },
@@ -93,7 +93,7 @@ defineGame({
   description: 'Game of Life and Death — turn-based cellular automaton (2 players)',
   maxPlayers: 2,
   teamSupport: false,
-  joinPath: (roomId) => `${location.protocol}//${location.host}/golad/${roomId}`,
+  joinPath: (roomId) => GameDef.playUrl(`/golad/${roomId}`),   // under /play behind the gateway (GameDef.playUrl)
   fields: [
     { key: 'boardSize',   type: 'number', label: 'Board Size', sublabel: 'Grid width/height (N×N)', default: 16, min: 8, max: 30 },
     // Additional GOLAD fields (p1Type, p2Type, colors, cellShape, birth, survive, hints, animations)
@@ -125,7 +125,7 @@ defineGame({
   maxPlayers: 20,
   teamSupport: true,
   teamsVia: 'room',
-  joinPath: (roomId) => `${location.protocol}//${location.host}/centauri/${roomId}`,
+  joinPath: (roomId) => GameDef.playUrl(`/centauri/${roomId}`),   // under /play behind the gateway (GameDef.playUrl)
   fields: [
     // Centauri fields are rendered by the custom #centauri-settings panel.
     // The admin settings adapter reads them.
@@ -174,7 +174,7 @@ defineGame({
       bidPenalty:           cfg.bidPenaltyAmount      || 20,
     });
     for (const [k, v] of Object.entries(Teams.urlParams(cfg.teamColors, 3))) p.set(k, v);
-    return `${location.protocol}//${location.host}/geobridge?${p}`;
+    return GameDef.playUrl(`/geobridge?${p}`);
   },
   fields: [
     { key: 'timerDuration',        type: 'number', label: 'Timer Duration',         sublabel: 'Seconds', default: 10, min: 5,  max: 120, step: 5  },
@@ -217,7 +217,7 @@ defineGame({
   maxPlayers: 20,
   teamSupport: true,
   teamsVia: 'room',
-  joinPath: (roomId) => `${location.protocol}//${location.host}/c4d/${roomId}`,
+  joinPath: (roomId) => GameDef.playUrl(`/c4d/${roomId}`),   // under /play behind the gateway (GameDef.playUrl)
   fields: [
     { key: 'teamCount',     type: 'number', label: 'Teams',          sublabel: '2–6 competing teams',              default: 2, min: 2, max: 6 },
     { key: 'wMode',         type: 'select', label: 'W-Plane Mode',   sublabel: 'How the 4D slice advances each round',
@@ -358,7 +358,7 @@ GAME_REGISTRY['No game focus'] = {
   label: 'No game focus',
   description: 'Freeform session without a specific game',
   roomType: 'constellation',
-  joinPath: (roomId) => `${location.protocol}//${location.host}/game/${roomId}`,
+  joinPath: (roomId) => GameDef.playUrl(`/game/${roomId}`),
   teamSupport: true,
   maxPlayers: 20,
   fields: [],

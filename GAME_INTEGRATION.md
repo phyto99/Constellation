@@ -189,4 +189,6 @@ and anything a player can do that no scenario tries. When you find a bug, add th
 reports as a warning, not a failure.
 
 Through the gateway, players reach a game at `/play/<page>/<roomId>` (the gateway strips `/play`). The admin's
-"Join Game" link is `joinPath`'s URL; for most games that URL only resolves on the game server's own port (`:2567`), because the gateway forwards just `/game/*` and `/play/*`. That is how it has always been.
+"Join Game" link is `joinPath`'s URL. Build it with `GameDef.playUrl('/<page>/' + roomId)`: on the game server's own port (`:2567`) that is the
+page itself, and behind the gateway (the admin at `/game/...`) it is the same page under `/play`, because the gateway forwards just `/game/*`
+(with `/game` stripped) and `/play/*` (passed through whole). A bare `/<page>/<id>` at the gateway's root reaches nothing.

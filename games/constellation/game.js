@@ -11,7 +11,7 @@ defineGame({
   maxPlayers: 20,
   teamSupport: true,
   teamsVia: 'room',                     // the room stores config.teamColors
-  joinPath: (roomId) => `${location.protocol}//${location.host}/game/${roomId}`,
+  joinPath: (roomId) => GameDef.playUrl(`/game/${roomId}`),   // under /play behind the gateway (GameDef.playUrl)
   fields: [
     { key: 'map',    type: 'map' },
     { key: 'moves',          type: 'number', label: 'Moves',            sublabel: 'Moves per round',         default: 15,  min: 1,  max: 99  },

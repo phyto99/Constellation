@@ -2319,7 +2319,7 @@ Based on the strategy description above, generate the complete JSON configuratio
             const type = metadata?.type || '';
             const schema = type && GAME_REGISTRY[type];
             if (schema) return schema.joinPath(roomId, {}, getRoomRuntime(roomId));
-            return `${location.protocol}//${location.host}/game/${roomId}`;
+            return GameDef.playUrl(`/game/${roomId}`);
         }
 
         function getServerUrl() {

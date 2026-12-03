@@ -12,7 +12,7 @@ defineGame({
   maxPlayers: 20,
   teamSupport: true,
   teamsVia: 'room',
-  joinPath: (roomId) => `${location.protocol}//${location.host}/c4d/${roomId}`,
+  joinPath: (roomId) => GameDef.playUrl(`/c4d/${roomId}`),   // under /play behind the gateway (GameDef.playUrl)
   fields: [
     { key: 'teamCount',     type: 'number', label: 'Teams',          sublabel: '2–6 competing teams',              default: 2, min: 2, max: 6 },
     { key: 'wMode',         type: 'select', label: 'W-Plane Mode',   sublabel: 'How the 4D slice advances each round',

@@ -11,7 +11,7 @@ defineGame({
   maxPlayers: 20,
   teamSupport: true,
   teamsVia: 'room',
-  joinPath: (roomId) => `${location.protocol}//${location.host}/centauri/${roomId}`,
+  joinPath: (roomId) => GameDef.playUrl(`/centauri/${roomId}`),   // under /play behind the gateway (GameDef.playUrl)
   fields: [
     // Centauri fields are rendered by the custom #centauri-settings panel.
     // The admin settings adapter reads them.

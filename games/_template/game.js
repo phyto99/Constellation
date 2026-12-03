@@ -11,7 +11,7 @@ defineGame({
   maxPlayers: 8,
   teamSupport: true,                    // the admin's team manager and team colours apply
   teamsVia: 'room',                     // 'room': the platform stores config.teamColors
-  joinPath: (roomId) => `${location.protocol}//${location.host}/__ID__/${roomId}`,
+  joinPath: (roomId) => GameDef.playUrl(`/__ID__/${roomId}`),   // under /play behind the gateway (GameDef.playUrl)
 
   // Settings. They become the admin's settings panel (admin.panel: 'auto') and the room's config,
   // validated and clamped by the server. The rules read them as config.<key>.

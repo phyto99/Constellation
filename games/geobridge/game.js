@@ -26,7 +26,7 @@ defineGame({
       bidPenalty:           cfg.bidPenaltyAmount      || 20,
     });
     for (const [k, v] of Object.entries(Teams.urlParams(cfg.teamColors, 3))) p.set(k, v);
-    return `${location.protocol}//${location.host}/geobridge?${p}`;
+    return GameDef.playUrl(`/geobridge?${p}`);
   },
   fields: [
     { key: 'timerDuration',        type: 'number', label: 'Timer Duration',         sublabel: 'Seconds', default: 10, min: 5,  max: 120, step: 5  },
