@@ -17,7 +17,7 @@ const numSetting = (key, lo, hi, dflt) => {
 };
 const SETTING = {
   teams: numSetting('teams', 2, 9, 4), rounds: numSetting('rounds', 1, 5, 3), travels: numSetting('travels', 1, 3, 2),
-  batch: numSetting('batch', 3, 9, 6), seed: numSetting('seed', 0, 4294967295, 0),
+  batch: numSetting('batch', 3, 9, 6), seed: numSetting('seed', 0, 4294967295, 0), deck: q.get('deck') !== null ? q.get('deck') : 'paintings',
 };
 window.craetioSettings = () => ({ ...SETTING });
 
@@ -811,7 +811,7 @@ function renderDeckPills() {
 
 function showSetup() {
   V.stopped = false;
-  V.decks = (q.get('deck') || 'paintings').split(',');
+  V.decks = SETTING.deck.split(',');
   const sel = (id, label, opts, cur) => `<label class="f">${label}<select id="${id}">${opts.map((o) => `<option ${String(o) === String(cur) ? 'selected' : ''}>${o}</option>`).join('')}</select></label>`;
   $('overlay').style.display = 'flex';
   $('overlay').innerHTML = `<div class="setup"><h1>Art for all</h1>
@@ -856,10 +856,13 @@ function startGame(opts) {
   ART = art; WORLD_DATA = world;
   $('overlay').style.display = 'none';
   if (q.get('mode')) V.mode = q.get('mode');
-  if (AUTO || q.get('start') === '1') {
+  // The admin panel already asked for these; a link that carries any of them starts straight in,
+  // instead of asking the player to redo the same setup the admin already did.
+  const ADMIN_SET = ['teams', 'rounds', 'travels', 'batch', 'seed', 'deck'].some((k) => q.has(k));
+  if (AUTO || q.get('start') === '1' || ADMIN_SET) {
     startGame({
       teams: SETTING.teams, rounds: SETTING.rounds, travels: SETTING.travels,
-      batch: SETTING.batch, deck: (q.get('deck') || 'paintings').split(','), seed: SETTING.seed || 1, auto: AUTO, human: 0,
+      batch: SETTING.batch, deck: SETTING.deck.split(','), seed: SETTING.seed || 1, auto: AUTO, human: 0,
     });
   } else showSetup();
 })();

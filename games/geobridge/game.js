@@ -38,7 +38,7 @@ defineGame({
     { key: 'alliancePenaltyAmount',type: 'number', label: 'Alliance Penalty',        default: 5,  min: 0, max: 50  },
     { key: 'bidPenaltyAmount',     type: 'number', label: 'Bid Penalty',             default: 20, min: 0, max: 100, step: 5 },
     { key: 'eclipseEnabled',       type: 'checkbox', label: 'Eclipse Enabled',       default: true },
-    { key: 'botSeats',             type: 'number', label: 'Bot Seats',               sublabel: 'Seats a bot plays', default: 0, min: 0, max: 2 },
+    { key: 'botSeats',             type: 'number', label: 'Bot Seats',               sublabel: 'Seats a bot plays (2 = test it alone)', default: 2, min: 0, max: 2 },
   ],
   botContext: null,
 
@@ -50,6 +50,6 @@ defineGame({
     { get: '/geobridge/*', file: 'geobridge/build/index.html' },
   ],
   shell: { label: 'Geobridge', page: null, order: 4 },     // no lobby page yet: the shell falls back to Constellation's
-  admin: { option: 'Geobridge (Beta)', status: 'soon', panel: 'geobridge-settings', statusEl: 'geobridge-settings-status', kick: true, assignTeam: false },
+  admin: { option: 'Geobridge (Beta)', status: 'live', panel: 'geobridge-settings', statusEl: 'geobridge-settings-status', kick: true, assignTeam: false },
   test: { players: 3, create: {}, patch: { numRounds: 4, cardsToPlay: 6 } },
 });

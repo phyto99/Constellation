@@ -186,7 +186,7 @@ defineGame({
     { key: 'alliancePenaltyAmount',type: 'number', label: 'Alliance Penalty',        default: 5,  min: 0, max: 50  },
     { key: 'bidPenaltyAmount',     type: 'number', label: 'Bid Penalty',             default: 20, min: 0, max: 100, step: 5 },
     { key: 'eclipseEnabled',       type: 'checkbox', label: 'Eclipse Enabled',       default: true },
-    { key: 'botSeats',             type: 'number', label: 'Bot Seats',               sublabel: 'Seats a bot plays', default: 0, min: 0, max: 2 },
+    { key: 'botSeats',             type: 'number', label: 'Bot Seats',               sublabel: 'Seats a bot plays (2 = test it alone)', default: 2, min: 0, max: 2 },
   ],
   botContext: null,
 
@@ -198,7 +198,7 @@ defineGame({
     { get: '/geobridge/*', file: 'geobridge/build/index.html' },
   ],
   shell: { label: 'Geobridge', page: null, order: 4 },     // no lobby page yet: the shell falls back to Constellation's
-  admin: { option: 'Geobridge (Beta)', status: 'soon', panel: 'geobridge-settings', statusEl: 'geobridge-settings-status', kick: true, assignTeam: false },
+  admin: { option: 'Geobridge (Beta)', status: 'live', panel: 'geobridge-settings', statusEl: 'geobridge-settings-status', kick: true, assignTeam: false },
   test: { players: 3, create: {}, patch: { numRounds: 4, cardsToPlay: 6 } },
 });
 
@@ -271,6 +271,13 @@ defineGame({
 // (what the admin sees); the server reads it directly to mount the page. A solo game has no room: the
 // admin edits the settings below and hands out a link that carries them (one URL parameter per field
 // key); index.html/app.js read them back (see showSetup()) the same way Hollywood's SETTING object does.
+
+// Same pseudo-decks + per-deck counts as app.js's own deckOptions() (shown in-game in showSetup()). A manifest
+// runs with no filesystem access (see games.js's vm.createContext), so this can't read data/artworks.json
+// itself - it's the output of that same count, pasted in; regenerate by running deckOptions() in a browser
+// console against the live game, or recomputing from data/artworks.json, if the art set ever changes.
+const DECK_OPTIONS = [["paintings","Paintings only - 411 cards"],["all","All paintings - 654 cards"],["Calligraphy & Language","Calligraphy & Language - 14 cards"],["Chromatica","Chromatica - 19 cards"],["Creature","Creature - 22 cards"],["Downtown","Downtown - 16 cards"],["Family","Family - 14 cards"],["God & Gods","God & Gods - 30 cards"],["Hypermoderna","Hypermoderna - 14 cards"],["In Battle","In Battle - 26 cards"],["Interior World","Interior World - 18 cards"],["Labor","Labor - 14 cards"],["Music & Dance","Music & Dance - 20 cards"],["PF: Abstract Art","PF: Abstract Art - 70 cards"],["PF: Landscapes","PF: Landscapes - 68 cards"],["PF: PUBLIC Portraits & Landscapes","PF: PUBLIC Portraits & Landscapes - 67 cards"],["PF: Portraits","PF: Portraits - 74 cards"],["PF: Realistic Art","PF: Realistic Art - 70 cards"],["Photography","Photography - 16 cards"],["Public Art","Public Art - 13 cards"],["Royals","Royals - 24 cards"],["Textiles","Textiles - 15 cards"],["Together","Together - 14 cards"],["Uncanny Contemporary","Uncanny Contemporary - 16 cards"]];
+
 defineGame({
   key: 'A4A',
   roomType: 'a4a',
@@ -286,6 +293,7 @@ defineGame({
     { key: 'travels', type: 'number', label: 'Travels per round',     sublabel: 'Exhibition stops between auctions',                   default: 2, min: 1, max: 3 },
     { key: 'batch',   type: 'number', label: 'Paintings per auction', sublabel: 'How many go up for bid at once',                       default: 6, min: 3, max: 9 },
     { key: 'seed',    type: 'number', label: 'Seed',                  sublabel: '0 = a new deal every game; any other number replays that deal', default: 0, min: 0, max: 4294967295 },
+    { key: 'deck',    type: 'text',   label: 'Decks',                 sublabel: 'Which cards are in play',                             default: 'paintings', tags: true, options: DECK_OPTIONS },
   ],
   botContext: null,
 
@@ -305,6 +313,12 @@ defineGame({
 // below and hands out a link that carries them (one URL parameter per field key, same ones play.html has always read
 // standalone); play.html reads them back and reports what is in force through window.craetioSettings(), which
 // test/solo.mjs checks against the link. Edit here, then sync.
+// The library's featured maps (score >= Gallery.FEATURED_MIN, see gallery.js), as the admin panel's Map
+// dropdown. A manifest runs with no filesystem access (see games.js's vm.createContext), so this can't read
+// library/catalogue.json itself - it's that same featured() filter's output, pasted in; regenerate it from
+// the catalogue if the library's maps change.
+const MAP_OPTIONS = [["lib:anisotropybarnlamp-surface","Anisotropy Barn Lamp (surface)"],["lib:anisotropybarnlamp-volume","Anisotropy Barn Lamp (volume)"],["lib:carbonfibre-surface","Carbon Fibre Ball (surface)"],["lib:carbonfibre-volume","Carbon Fibre Ball (volume)"],["lib:chairdamaskpurplegold-surface","Chair Damask Purplegold (surface)"],["lib:chairdamaskpurplegold-volume","Chair Damask Purplegold (volume)"],["lib:generated-cloud-1","Cloud 1"],["lib:generated-cloud-4","Cloud 4"],["lib:generated-cloud-9","Cloud 9"],["lib:commercialrefrigerator-volume","Commercial Refrigerator (volume)"],["lib:diffusetransmissionplant-surface","Diffuse Transmission Plant (surface)"],["lib:diffusetransmissionplant-volume","Diffuse Transmission Plant (volume)"],["lib:diffusetransmissionteacup-surface","Diffuse Transmission Teacup (surface)"],["lib:diffusetransmissionteacup-volume","Diffuse Transmission Teacup (volume)"],["lib:generated-galaxy-10","Galaxy 10"],["lib:generated-galaxy-27","Galaxy 27"],["lib:generated-galaxy-38","Galaxy 38"],["lib:glamvelvetsofa-surface","GlamVelvetSofa (surface)"],["lib:glamvelvetsofa-volume","GlamVelvetSofa (volume)"],["lib:glassbrokenwindow-surface","Glass Broken Window (surface)"],["lib:glassbrokenwindow-volume","Glass Broken Window (volume)"],["lib:glassvaseflowers-volume","Glass Vase with Flowers (volume)"],["lib:iridescencelamp-surface","Iridescence Lamp (surface)"],["lib:iridescencelamp-volume","Iridescence Lamp (volume)"],["lib:iridescenceabalone-surface","IridescenceAbalone (surface)"],["lib:iridescenceabalone-volume","IridescenceAbalone (volume)"],["lib:iridescentdishwitholives-surface","Iridescent Dish with Olives (surface)"],["lib:iridescentdishwitholives-volume","Iridescent Dish with Olives (volume)"],["lib:materialsvariantsshoe-surface","Materials Variants Shoe (surface)"],["lib:materialsvariantsshoe-volume","Materials Variants Shoe (volume)"],["lib:sheenchair-surface","Sheen Chair (surface)"],["lib:sheenchair-volume","Sheen Chair (volume)"],["lib:sheencloth-surface","Sheen Cloth (surface)"],["lib:sheencloth-volume","Sheen Cloth (volume)"],["lib:sheenwoodleathersofa-surface","Sheen Wood Leather Sofa (surface)"],["lib:sheenwoodleathersofa-volume","Sheen Wood Leather Sofa (volume)"],["lib:generated-shell-16","Shell 16"],["lib:generated-shell-2","Shell 2"],["lib:generated-shell-5","Shell 5"],["lib:specularsilkpouf-surface","Specular Silk Pouf (surface)"],["lib:specularsilkpouf-volume","Specular Silk Pouf (volume)"],["lib:stainedglasslamp-surface","Stained Glass Lamp (surface)"],["lib:generated-torus-17","Torus 17"],["lib:generated-torus-26","Torus 26"],["lib:generated-torus-8","Torus 8"],["lib:toycar-surface","Toy Car (surface)"],["lib:toycar-volume","Toy Car (volume)"],["lib:trafficcone-surface","Traffic Cone (surface)"],["lib:trafficcone-volume","Traffic Cone (volume)"],["lib:usdshaderballforgltf-surface","USD Shader Ball for glTF (surface)"],["lib:usdshaderballforgltf-volume","USD Shader Ball for glTF (volume)"]];
+
 defineGame({
   key: 'Constellation3D',
   roomType: 'constellation3d',
@@ -315,7 +329,7 @@ defineGame({
   maxPlayers: 1,
   teamSupport: false,
   fields: [
-    { key: 'map',   type: 'text',   label: 'Map',   default: '', sublabel: 'A recipe code (galaxy~8271~450), lib:<id>, or a map/model URL - blank picks a random featured map from the library' },
+    { key: 'map',   type: 'text',   label: 'Map',   default: '', sublabel: 'Pick a featured map from the dropdown or the gallery below, or leave blank/type a recipe code (galaxy~8271~450), lib:<id>, or a map/model URL', picker: true, options: MAP_OPTIONS, gallery: '/constellation3d/library.html' },
     { key: 'seed',  type: 'number', label: 'Seed',  sublabel: 'Only matters when Map names a 3D model, or is blank for a generated shape', default: 1,   min: 0, max: 4294967295 },
     { key: 'nodes', type: 'number', label: 'Nodes', sublabel: 'Network size when generating from a model or shape',                        default: 450, min: 8, max: 1500 },
     { key: 'fill',  type: 'select', label: 'Fill',  sublabel: 'How nodes sit on a 3D model: its skin, or scattered through its solid', default: 'surface',

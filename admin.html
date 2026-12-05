@@ -265,6 +265,7 @@
         }
 
         .form-group input,
+        .form-group select,
         .form-group textarea {
             width: 100%;
             padding: 8px;
@@ -277,6 +278,13 @@
             height: 60px;
             resize: vertical;
         }
+
+        /* A tags field (admin.html's control() builds these for any 'text' field with tags:true):
+           selected values as removable pills, same shape as A4A's own in-game deck picker. */
+        .form-group .pills { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 6px; }
+        .form-group .pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border-radius: 22px; background: #f1f1f3; color: #555; font-size: 12px; }
+        .form-group .pill .x { width: 16px; height: 16px; border-radius: 50%; border: none; background: #8a8a90; color: #fff; font-size: 9px; line-height: 16px; padding: 0; cursor: pointer; }
+        .form-group .pill .x:hover { background: #555; }
 
         .team-section h3 {
             font-size: 18px;
@@ -1107,7 +1115,7 @@
                     <option value="Constellation">Constellation</option>
                     <option value="Centauri" selected>Proxima</option>
                     <option value="C4D">C4D (Beta)</option>
-                    <option value="Geobridge" disabled style="color: #666;" title="Coming Soon!">Geobridge (Beta)</option>
+                    <option value="Geobridge">Geobridge (Beta)</option>
                     <option value="GOLAD" disabled style="color: #666;" title="Coming Soon!">Game of Life</option>
                     <option value="No game focus" disabled style="color: #666;" title="Coming Soon!">No game focus</option>
                     <option value="Tabletop Club" hidden>Tabletop Club</option>
@@ -1150,19 +1158,27 @@
         <!-- A solo game has no room: this pane edits its settings and hands out the link that carries them (showSolo) -->
         <div id="solo-content" style="display: none;">
             <div style="padding: 20px;">
+                <!-- Same topbar shape as a room game's Game Action Buttons: Back on the left, the launch link on the right -->
+                <div class="game-actions" style="margin-bottom: 15px; display: flex; justify-content: space-between; align-items: center;">
+                    <button class="btn-back" onclick="closeSolo()"
+                        style="background: #6b7280; color: white; padding: 8px 16px; border: none; border-radius: 4px; cursor: pointer; font-size: 14px;">&larr;
+                        Back</button>
+                    <div style="display: flex; gap: 10px; align-items: center;">
+                        <button id="solo-copy-btn" onclick="copySoloLink()"
+                            style="background: #6b7280; color: white; padding: 8px 16px; border: none; border-radius: 4px; cursor: pointer; font-size: 14px;">Copy</button>
+                        <a id="solo-open" href="#" target="_blank" rel="noopener"
+                            style="background: #6b7280; color: white; padding: 8px 16px; border: none; border-radius: 4px; cursor: pointer; font-size: 14px; text-decoration: none; display: inline-block;">Test &#8599;</a>
+                    </div>
+                </div>
                 <h2 id="solo-title" style="margin: 0 0 4px;"></h2>
                 <p id="solo-description" style="margin: 0 0 16px; color: #666; font-size: 13px;"></p>
                 <div id="solo-panels"></div>
-                <div class="settings-section" id="solo-launch">
-                    <h3>Link</h3>
-                    <div style="display: flex; gap: 8px; align-items: center;">
-                        <input type="text" id="solo-link" readonly style="flex: 1; font-family: monospace; font-size: 12px;" onclick="this.select()">
-                        <button id="solo-copy-btn" onclick="copySoloLink()">Copy</button>
-                        <a id="solo-open" href="#" target="_blank" rel="noopener" style="white-space: nowrap;">Open &#8599;</a>
-                    </div>
+                <div style="margin-top: 14px;">
+                    <input type="text" id="solo-link" readonly
+                        style="width: 100%; font-family: monospace; font-size: 12px; padding: 6px 8px; box-sizing: border-box; color: #666; border: 1px solid #e5e7eb; border-radius: 4px;"
+                        onclick="this.select()">
                     <div style="margin-top: 6px; font-size: 12px; color: #666;">Solo: there is no room to manage. Whoever opens this link plays alone with the settings above.</div>
                 </div>
-                <button onclick="closeSolo()" style="margin-top: 14px; padding: 8px 16px; background: #6b7280; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 13px;">&larr; Back</button>
             </div>
         </div>
 
@@ -1529,6 +1545,10 @@
                                 <label style="font-weight:normal;">
                                     <input type="checkbox" id="geo-eclipseEnabled" checked onchange="sendGeobridgeSettingsUpdate()"> Enabled
                                 </label>
+                            </div>
+                            <div class="form-group">
+                                <label>Bot Seats <span class="sublabel">(seats a bot plays)</span></label>
+                                <input type="number" id="geo-botSeats" min="0" max="2" step="1" value="2" style="width:80px;" oninput="sendGeobridgeSettingsUpdate()">
                             </div>
                         </div>
                         <div class="form-group" style="margin-top:12px;">
@@ -3130,6 +3150,7 @@ Based on the strategy description above, generate the complete JSON configuratio
                         alliancePenaltyAmount:parseInt(document.getElementById('geo-alliancePenalty').value)      || 5,
                         bidPenaltyAmount:     parseInt(document.getElementById('geo-bidPenalty').value)           || 20,
                         eclipseEnabled:       document.getElementById('geo-eclipseEnabled').checked,
+                        botSeats:             parseInt(document.getElementById('geo-botSeats').value)              || 2,
                     };
                 },
             },
@@ -3999,6 +4020,22 @@ Based on the strategy description above, generate the complete JSON configuratio
                     if (f.type === 'number')   return label(f) + '<input type="number" id="' + id + '" min="' + f.min + '" max="' + f.max + '" step="' + (f.step || 1) + '" value="' + esc(f.default) + '" style="width:80px;" oninput="sendSettingsUpdate()">';
                     if (f.type === 'checkbox') return '<label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="' + id + '"' + (f.default ? ' checked' : '') + ' onchange="sendSettingsUpdate()" style="width:auto;margin:0;"><span>' + esc(f.label) + (f.sublabel ? ' <span class="sublabel">(' + esc(f.sublabel) + ')</span>' : '') + '</span></label>';
                     if (f.type === 'select')   return label(f) + '<select id="' + id + '" onchange="sendSettingsUpdate()">' + f.options.map(o => '<option value="' + esc(o.value) + '"' + (o.value === f.default ? ' selected' : '') + '>' + esc(o.label) + '</option>').join('') + '</select>';
+                    // A 'text' field with tags:true (e.g. A4A's deck list) carries a comma-joined value, same as any
+                    // other text field, but is edited as removable pills + an add-dropdown - see tagsField* below.
+                    if (f.type === 'text' && f.tags) return label(f) + '<div class="pills" id="' + id + '-pills"></div>' +
+                        '<select id="' + id + '-add" onchange="tagsFieldAdd(\'' + id + '\', this)"><option value="">+ Add</option></select>' +
+                        '<input type="hidden" id="' + id + '" value="' + esc(f.default) + '" data-options=\'' + esc(JSON.stringify(f.options || [])).replace(/'/g, '&#39;') + '\'>';
+                    // A 'text' field with picker:true (e.g. Constellation3D's map) offers a dropdown of known values
+                    // that fills the text box below; the box itself stays free-typeable, for a blank or custom value.
+                    // f.gallery (e.g. Constellation3D's map): an iframe of that game's own gallery/library page below the
+                    // box. A card's "use this map" button (only shown when the gallery notices it is framed - see that
+                    // page's own script) posts {value} up; the listener below matches it to this field by source window.
+                    if (f.type === 'text' && f.picker) return label(f) +
+                        '<select onchange="document.getElementById(\'' + id + '\').value=this.value;sendSettingsUpdate();" style="margin-bottom:6px;"><option value="">— custom / blank —</option>' +
+                        (f.options || []).map(o => '<option value="' + esc(o.value) + '"' + (o.value === f.default ? ' selected' : '') + '>' + esc(o.label) + '</option>').join('') + '</select>' +
+                        '<input type="text" id="' + id + '" value="' + esc(f.default) + '" oninput="sendSettingsUpdate()">' +
+                        (f.gallery ? '<div style="margin-top:8px;"><label style="font-size:12px;color:#666;">Gallery <span class="sublabel">(click a map\'s "use this map")</span></label>' +
+                            '<iframe class="field-gallery-iframe" data-gallery-for="' + id + '" style="width:100%;height:420px;border:1px solid #ccc;border-radius:4px;margin-top:4px;display:block;"></iframe></div>' : '');
                     if (f.type === 'text' || f.type === 'url') return label(f) + '<input type="' + f.type + '" id="' + id + '" value="' + esc(f.default) + '" oninput="sendSettingsUpdate()">';
                     return '';
                 };
@@ -4009,10 +4046,15 @@ Based on the strategy description above, generate the complete JSON configuratio
                 panel.className = 'settings-section';
                 panel.style.display = 'none';
                 panel.innerHTML = '<h3>' + esc(game.label) + ' Settings</h3><div class="settings-grid">' +
-                    fields.map(f => '<div class="form-group">' + control(f) + '</div>').join('') +
+                    fields.map(f => '<div class="form-group' + (f.gallery ? ' full-width' : '') + '">' + control(f) + '</div>').join('') +
                     '</div><div style="margin-top:4px;font-size:12px;color:#666;"><span id="' + prefix + '-status">' + (isSolo ? 'The link below carries these' : 'Settings saved automatically') + '</span></div>';
                 if (isSolo) document.getElementById('solo-panels').appendChild(panel);
                 else before.parentNode.insertBefore(panel, before);
+                for (const f of fields) if (f.type === 'text' && f.tags) renderTagsPills(inputId(f));
+                for (const f of fields) if (f.type === 'text' && f.gallery) {
+                    const gf = panel.querySelector('iframe[data-gallery-for="' + inputId(f) + '"]');
+                    if (gf) gf.src = (location.pathname.startsWith('/game') ? '/game' : '') + f.gallery;
+                }
 
                 GAME_PANEL_MAP[key] = panel.id;
                 SETTINGS_STATUS_ELS[key] = prefix + '-status';
@@ -4036,12 +4078,57 @@ Based on the strategy description above, generate the complete JSON configuratio
                             const el = document.getElementById(inputId(f));
                             if (!el || cfg[f.key] === undefined) continue;
                             if (f.type === 'checkbox') el.checked = !!cfg[f.key]; else el.value = cfg[f.key];
+                            if (f.type === 'text' && f.tags) renderTagsPills(inputId(f));
                         }
                     },
                 };
             }
         }
         document.addEventListener('DOMContentLoaded', installAutoPanels);
+
+        // A field's gallery iframe (f.gallery above) posts {value} when a card's "use this map" is clicked;
+        // matched by source window, so a picker field never needs to know which game's gallery it is.
+        window.addEventListener('message', (e) => {
+            for (const f of document.querySelectorAll('iframe.field-gallery-iframe')) {
+                if (e.source === f.contentWindow && e.data && typeof e.data.value === 'string') {
+                    const el = document.getElementById(f.dataset.galleryFor);
+                    if (el) { el.value = e.data.value; sendSettingsUpdate(); }
+                }
+            }
+        });
+
+        // A tags field's real value lives in its hidden input (id), comma-joined - the same shape any other
+        // text field's value takes, so readSettings()/the solo link/query-string code needs no changes for it.
+        // These three just keep the pills + add-dropdown in sync with that value.
+        function tagsFieldOptions(hiddenId) {
+            return JSON.parse(document.getElementById(hiddenId).dataset.options || '[]');
+        }
+        function renderTagsPills(hiddenId) {
+            const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+            const input = document.getElementById(hiddenId), pillsEl = document.getElementById(hiddenId + '-pills'), addEl = document.getElementById(hiddenId + '-add');
+            if (!input || !pillsEl || !addEl) return;
+            const options = tagsFieldOptions(hiddenId), all = Object.fromEntries(options);
+            const selected = input.value ? input.value.split(',') : [];
+            pillsEl.innerHTML = selected.map(k => '<span class="pill">' + esc(all[k] || k) +
+                '<button type="button" class="x" onclick="tagsFieldRemove(\'' + hiddenId + '\',\'' + esc(k).replace(/'/g, '&#39;') + '\')" aria-label="Remove">&#10005;</button></span>').join('');
+            const rest = options.filter(([k]) => !selected.includes(k));
+            addEl.innerHTML = '<option value="">+ Add</option>' + rest.map(([k, l]) => '<option value="' + esc(k) + '">' + esc(l) + '</option>').join('');
+        }
+        function tagsFieldAdd(hiddenId, selectEl) {
+            if (!selectEl.value) return;
+            const input = document.getElementById(hiddenId);
+            const selected = input.value ? input.value.split(',') : [];
+            selected.push(selectEl.value);
+            input.value = selected.join(',');
+            renderTagsPills(hiddenId);
+            sendSettingsUpdate();
+        }
+        function tagsFieldRemove(hiddenId, key) {
+            const input = document.getElementById(hiddenId);
+            input.value = (input.value ? input.value.split(',') : []).filter(k => k !== key).join(',');
+            renderTagsPills(hiddenId);
+            sendSettingsUpdate();
+        }
 
         // ── Solo games (kind: 'solo' in game.js): no room, so Create opens a pane with the settings and a link ────────────────
         let currentSolo = null;                                  // the key of the solo game the main pane is showing, if any
@@ -4078,10 +4165,11 @@ Based on the strategy description above, generate the complete JSON configuratio
                 alert('Could not copy automatically - the link is selected, press Ctrl+C.');
             });
         }
-        // The Create button says what it will do: a solo game is opened, not created.
+        // The Create button says what it will do: a solo game has no session to create, and
+        // clicking it here is the admin trying the configured link themselves, not handing it out.
         function syncCreateForm() {
             const picked = GAME_REGISTRY[document.getElementById('game-type').value], solo = !!picked && picked.kind === 'solo';
-            document.getElementById('create-btn').textContent = solo ? 'Open' : 'Create';
+            document.getElementById('create-btn').textContent = solo ? 'Test' : 'Create';
             document.getElementById('game-name').style.display = solo ? 'none' : '';
         }
         document.addEventListener('DOMContentLoaded', () => { document.getElementById('game-type').addEventListener('change', syncCreateForm); syncCreateForm(); });

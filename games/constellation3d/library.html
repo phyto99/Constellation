@@ -46,6 +46,9 @@ summary { cursor: pointer; color: var(--ink-quiet); }
 'use strict';
 const $ = id => document.getElementById(id);
 const add = (parent, tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; parent.appendChild(e); return e; };
+// Embedded in the admin panel (see admin.html's constellation3d-map-iframe): a card's "use this map" button
+// posts the pick up to the parent instead of navigating, so picking a map never leaves the admin page.
+const EMBEDDED = window.parent !== window;
 
 Gallery.data().then(lib => {
   const c = lib.catalogue, groups = Gallery.groupEntries(c.entries);
@@ -56,6 +59,7 @@ Gallery.data().then(lib => {
   $('summary').textContent = `${groups.length} maps (${nFeatured} featured): ${models} free 3D models (several have both a surface and a volume version to pick from), ${generated} generated shapes (a few seeds each) - ${c.entries.length} map files in all. ${c.rejected.length} models were turned away (listed below with the reason).`;
   $('key').hidden = false;
   Gallery.mount($('gallery'), { library: lib, actions: e => [
+    ...(EMBEDDED ? [{ label: 'use this map', onClick: () => window.parent.postMessage({ type: 'c3d-map-pick', value: 'lib:' + e.id, label: e.name }, '*') }] : []),
     { label: 'play', href: 'play.html?map=' + encodeURIComponent('lib:' + e.id) },
     { label: 'open', href: 'mapmaker.html?map=' + encodeURIComponent('lib:' + e.id), title: 'in the mapmaker' },
     { label: 'download', onClick: () => Gallery.downloadMap(lib, e.id) },
