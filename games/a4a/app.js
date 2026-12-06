@@ -43,7 +43,7 @@ let WORLD_DATA = null;
 let G = null;
 const V = {
   decks: ['paintings'], sel: [], pop: null, node: null, price: '', order: [], stopped: false, hold: 0,
-  page: 0, per: Number(store.get('a4a-per', 10)) || 10, mode: store.get('a4a-map', 'graph'), modalClosed: false, ctrl: {},
+  page: 0, per: Number(store.get('a4a-per', 10)) || 10, mode: 'world', modalClosed: false, ctrl: {},
   travelAnim: [],
 };
 
@@ -267,7 +267,6 @@ function renderMap() {
     $('map').innerHTML = `<svg viewBox="0 0 ${map.w} ${map.h}" role="img" aria-label="Map">${edges}${nodes}${travelToks}</svg>`;
   }
   $('map').className = `map ${world ? 'world' : 'graph'}`;
-  $('maptoggle').innerHTML = ['graph', 'world'].map((k) => `<button class="${V.mode === k ? 'on' : ''}" data-act="mapmode" data-mode="${k}">${k === 'graph' ? 'Graph' : 'World'}</button>`).join('');
 }
 
 // ---------------------------------------------------------------- stage row (under the map)
@@ -731,7 +730,6 @@ document.addEventListener('click', (e) => {
     renderCollection(); renderStage();
   }
   else if (act === 'done') finishCurate();
-  else if (act === 'mapmode') { V.mode = el.dataset.mode; store.set('a4a-map', V.mode); renderMap(); }
   else if (act === 'close') { V.modalClosed = true; renderModal(); renderStage(); }
   else if (act === 'reopen') { V.modalClosed = false; renderModal(); renderStage(); }
   else if (act === 'deckdel') { if (V.decks.length > 1) { V.decks = V.decks.filter((k) => k !== el.dataset.k); renderDeckPills(); } }

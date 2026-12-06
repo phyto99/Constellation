@@ -37,12 +37,8 @@ table.sc td.team { text-align: left; font-weight: 700; color: var(--dark); borde
 table.sc td.team .cash { margin-left: 18px; color: #222; }
 table.sc td.total { font-weight: 700; color: var(--dark); }
 
-/* ---- map: full width, two views ---- */
+/* ---- map: full width, world view (graph view still renders via ?mode=graph, no UI control) ---- */
 .mapwrap { position: relative; padding: 8px 14px 0; }
-.maptoggle { position: absolute; right: 26px; top: 16px; z-index: 2; display: flex; }
-.maptoggle button { padding: 3px 12px; border: 1.5px solid #111; background: rgba(255,255,255,.85); font-weight: 700; font-size: 13px; }
-.maptoggle button + button { border-left: none; }
-.maptoggle button.on { background: #111; color: #fff; }
 .map svg { display: block; width: 100%; height: auto; }
 .map.graph { background: #f4f2ee; border-radius: 6px; }
 .map.graph svg { max-width: 860px; margin: 0 auto; }
