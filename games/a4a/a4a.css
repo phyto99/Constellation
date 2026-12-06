@@ -110,8 +110,12 @@ input[type=number] { width: 96px; }
   background-image:
     repeating-linear-gradient(to right, transparent 0, transparent calc(10% - 1.5px), #fff calc(10% - 1.5px), #fff 10%),
     linear-gradient(to right, var(--t) var(--fill), #ececec var(--fill)); }
-.chip { position: absolute; top: -1px; left: var(--fill); transform: translateX(-100%); background: var(--d); color: #fff; font-size: 7.5px; font-weight: 800; line-height: 10px; height: 10px; padding: 0 2px; letter-spacing: .2px; white-space: nowrap; }
-.lrow.zero .chip { transform: none; }
+/* Centered on the box its score lands on (box N spans ((N-1)/10, N/10] of the row - var(--fill) is
+   its right edge, so the box's own center is fill minus half a box-width), not anchored by its own
+   right edge: the chip is wider than one box (it has to fit 3 letters in a 10-box row), so anchoring
+   by an edge let it drift entirely to one side of the box it's meant to mark instead of sitting on it.
+   max() keeps a zero score (fill: 0%) centered on box 1 rather than sliding half off the row's start. */
+.chip { position: absolute; top: -1px; left: max(5%, calc(var(--fill) - 5%)); transform: translateX(-50%); background: var(--d); color: #fff; font-size: 7.5px; font-weight: 800; line-height: 10px; height: 10px; padding: 0 2px; letter-spacing: .2px; white-space: nowrap; }
 .lrow.hid .chip { background: #aaa; }
 .card .foot { text-align: center; color: #888; font-size: 9.5px; margin-top: 5px; min-height: 12px; }
 .card .foot b { font-weight: 700; }
@@ -138,7 +142,6 @@ input[type=number] { width: 96px; }
 .cslot .btns button { border: 1.5px solid #111; background: #fff; width: 30px; height: 24px; font-weight: 800; }
 .cslot .btns button:hover:not(:disabled) { background: #111; color: #fff; }
 .cslot .btns button:disabled { opacity: .25; }
-.cslot .hv { margin-top: 2px; font-weight: 800; font-size: 15px; }
 .card[draggable=true] { cursor: grab; }
 
 /* ---- setup and Game Over ---- */

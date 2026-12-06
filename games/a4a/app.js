@@ -25,7 +25,6 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmtM = (x) => `$${x.toFixed(1)}M`;
 const fmtCash = (x) => `$${x.toFixed(1).replace(/\.0$/, '')}M`;
-const sgn = (n) => (n > 0 ? `+${n}` : `${n}`);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const store = {
   get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
@@ -70,7 +69,7 @@ function cardHTML(a, o = {}) {
   const col = R.regionColor(a.region);
   const rows = ladder().map((r) => {
     const s = r.city ? R.cityScore(a, r.city) : 0;
-    return `<div class="lrow ${s === 0 ? 'zero' : ''} ${r.city ? '' : 'hid'}" style="--fill:${r.city ? (s / R.MAX_CITY_SCORE) * 100 : 0}%"><span class="chip">${r.code}</span></div>`;
+    return `<div class="lrow ${r.city ? '' : 'hid'}" style="--fill:${r.city ? (s / R.MAX_CITY_SCORE) * 100 : 0}%"><span class="chip">${r.code}</span></div>`;
   }).join('');
   const paid = G.paid[a.id];
   const foot = o.foot ?? (paid ? `<b>${G.teams[paid.team].id}</b> Paid ${fmtM(paid.amount)}` : '');
@@ -354,7 +353,7 @@ function curateCards() {
   const n = V.order.length;
   return V.order.map((id, i) => cardHTML(G.byId[id], {
     attrs: `draggable="true" data-i="${i}" data-act="drag"`, foot: '',
-    extra: `<div class="cslot"><div class="hv">${sgn(G.byId[id].harmony)}</div><div class="btns">
+    extra: `<div class="cslot"><div class="btns">
       <button data-act="mv" data-i="${i}" data-d="-1" ${i === 0 ? 'disabled' : ''}>◀</button>
       <button data-act="mv" data-i="${i}" data-d="1" ${i === n - 1 ? 'disabled' : ''}>▶</button></div></div>`,
   })).join('');
