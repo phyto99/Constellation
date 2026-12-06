@@ -174,6 +174,10 @@ table.t td{padding:4px 7px;border-bottom:1px solid #0e0e0e;vertical-align:top;co
     <div class="card">
       <h4>Check</h4>
       <div id="checkStats" class="mono"></div>
+      <label style="display:flex;align-items:center;gap:6px;margin-top:6px;cursor:pointer">
+        <input type="checkbox" id="degreeToggle" style="width:auto">
+        <span class="note" style="margin-top:0">show degree on canvas (ring: thicker/brighter = more connected — where a hub or corridor actually is)</span>
+      </label>
       <div id="checkMsgs"></div>
       <div id="checkSpecial"></div>
     </div>
@@ -270,7 +274,8 @@ const $ = id => document.getElementById(id);
 const state = {
   map: { title: 'Untitled Map', author: '', dimensions: [320, 180], stars: [], lines: [] },
   sel: null, other: null, history: [], edited: false,
-  cam: { x: 160, y: 90, zoom: 1 }
+  cam: { x: 160, y: 90, zoom: 1 },
+  showDegree: false, _degree: null       // _degree: cached per node, refreshed by updateCheck() (already runs on every edit) - render() never recomputes it itself
 };
 
 function pushHistory() {
@@ -362,6 +367,19 @@ function render() {
       ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
       ctx.setLineDash([]);
     }
+  }
+
+  // degree overlay: a ring per node, honest from zero - no ring at degree 0, thicker and brighter as degree grows.
+  // Off by default (unmarked); the Rules tab talks about hubs and corridors in words, this is the same information made visible.
+  if (state.showDegree && state._degree) {
+    m.stars.forEach((s, i) => {
+      const deg = state._degree[i]; if (!deg) return;
+      const p = worldToScreen(s[0], s[1]), r = RADII[s[2] || 1] || 3;
+      ctx.beginPath(); ctx.arc(p.x, p.y, r + 4, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(255,255,255,${Math.min(0.55, deg / 14)})`;
+      ctx.lineWidth = Math.min(4, 1 + deg / 4);
+      ctx.stroke();
+    });
   }
 
   m.stars.forEach((s, i) => {
@@ -527,6 +545,7 @@ function row(a, b, quiet) {
 
 function updateCheck() {
   const map = state.map, adj = buildAdjacency(map);
+  state._degree = adj.map(a => a.length);       // cached here, not in render(): every edit calls updateCheck(), so this stays fresh without recomputing per frame
   const n = map.stars.length, m = map.lines.length;
   const typeCounts = { 1: 0, 2: 0, 3: 0, 4: 0 };
   map.stars.forEach(s => { const t = s[2] || 1; typeCounts[t] = (typeCounts[t] || 0) + 1; });
@@ -1024,6 +1043,8 @@ document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () =>
   $('p-rules').classList.toggle('active', id === 'rules');
   if (id === 'edit') resizeCanvas();
 }));
+
+$('degreeToggle').addEventListener('change', e => { state.showDegree = e.target.checked; render(); });
 
 // ─────────────────────────────────────────────
 // BOOT
