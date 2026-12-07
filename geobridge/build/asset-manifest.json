@@ -1,12 +1,12 @@
 {
   "files": {
-    "main.css": "/geobridge/static/css/main.4efb37a3.css",
-    "main.js": "/geobridge/static/js/main.529e0e17.js",
-    "static/js/206.ef44758b.chunk.js": "/geobridge/static/js/206.ef44758b.chunk.js",
-    "index.html": "/geobridge/index.html"
+    "main.css": "./static/css/main.4efb37a3.css",
+    "main.js": "./static/js/main.ef7d8663.js",
+    "static/js/206.ef44758b.chunk.js": "./static/js/206.ef44758b.chunk.js",
+    "index.html": "./index.html"
   },
   "entrypoints": [
     "static/css/main.4efb37a3.css",
-    "static/js/main.529e0e17.js"
+    "static/js/main.ef7d8663.js"
   ]
 }

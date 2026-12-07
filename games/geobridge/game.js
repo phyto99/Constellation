@@ -1,33 +1,19 @@
-// Geobridge - geography bridge card game for 3 players.
+// Geobridge - geography bridge card game. One person plays against 2 bots; the page runs the same
+// engine.js/rules.js/bots.js the old multiplayer room did (copied into the client's build by
+// tools/geobridge-build.mjs), just with no room, no sockets, and no other players to wait on.
 //
-// This file is the one place the game is declared. `npm run games:sync` copies it into
-// game-registry.js (what the admin sees) and the shell's lobby tables; the server reads it
-// directly to register the room and mount the pages. Edit here, then sync.
+// This file is the one place the game is declared. `npm run games:sync` copies it into game-registry.js
+// (what the admin sees); the server reads it directly to mount the page. A solo game has no room: the
+// admin edits the settings below and hands out a link that carries them (one URL parameter per field key).
 defineGame({
   key: 'Geobridge',
   roomType: 'geobridge',
-  label: 'Geobridge (beta)',
-  description: 'Geography bridge card game (3 players)',
-  maxPlayers: 3,
-  teamSupport: true,
-  teamsVia: 'url',                      // the colours travel in the join URL (tc1..tc3); the room never sees them
-  // sessionCode lives in runtime - generated once per admin session, persisted in roomRuntimeState
-  joinPath: (roomId, cfg = {}, runtime = {}) => {
-    const p = new URLSearchParams({
-      sessionCode:          runtime.sessionCode || 'XXXXXX',
-      timerDuration:        cfg.timerDuration        || 10,
-      biddingTimerDuration: cfg.biddingTimerDuration || 20,
-      playTimerDuration:    cfg.playTimerDuration    || 20,
-      cardsToPlay:          cfg.cardsToPlay          || 8,
-      extraCards:           cfg.extraCards           || 2,
-      numRounds:            cfg.numRounds            || 3,
-      eclipseEnabled:       cfg.eclipseEnabled !== false,
-      alliancePenalty:      cfg.alliancePenaltyAmount || 5,
-      bidPenalty:           cfg.bidPenaltyAmount      || 20,
-    });
-    for (const [k, v] of Object.entries(Teams.urlParams(cfg.teamColors, 3))) p.set(k, v);
-    return GameDef.playUrl(`/geobridge?${p}`);
-  },
+  kind: 'solo',
+  launch: 'geobridge/',             // the page, relative to the admin page: /geobridge/ beside it, /game/geobridge/ behind the gateway
+  label: 'Geobridge',
+  description: 'Geography bridge card game, drafted and bid and played against 2 bots',
+  maxPlayers: 1,
+  teamSupport: false,
   fields: [
     { key: 'timerDuration',        type: 'number', label: 'Timer Duration',         sublabel: 'Seconds', default: 10, min: 5,  max: 120, step: 5  },
     { key: 'biddingTimerDuration', type: 'number', label: 'Bidding Timer',           sublabel: 'Seconds', default: 20, min: 5,  max: 120, step: 5  },
@@ -38,18 +24,15 @@ defineGame({
     { key: 'alliancePenaltyAmount',type: 'number', label: 'Alliance Penalty',        default: 5,  min: 0, max: 50  },
     { key: 'bidPenaltyAmount',     type: 'number', label: 'Bid Penalty',             default: 20, min: 0, max: 100, step: 5 },
     { key: 'eclipseEnabled',       type: 'checkbox', label: 'Eclipse Enabled',       default: true },
-    { key: 'botSeats',             type: 'number', label: 'Bot Seats',               sublabel: 'Seats a bot plays (2 = test it alone)', default: 2, min: 0, max: 2 },
+    { key: 'seed',                 type: 'number', label: 'Seed', sublabel: '0 = a new deal every game; any other number replays that deal', default: 0, min: 0, max: 4294967295 },
   ],
   botContext: null,
 
-  room: './room.js',
-  filterBy: ['sessionCode'],            // matchmaking only pairs players with the same session code
   routes: [
     { use: '/geobridge', dir: 'geobridge/build' },
-    { get: '/geobridge/values.json', file: 'games/geobridge/values.json' },    // the numbers the room decides hands by; the client shows the same ones
+    { get: '/geobridge/values.json', file: 'games/geobridge/values.json' },    // the numbers hands are decided by; the client shows the same ones
     { get: '/geobridge/*', file: 'geobridge/build/index.html' },
   ],
-  shell: { label: 'Geobridge', page: null, order: 4 },     // no lobby page yet: the shell falls back to Constellation's
-  admin: { option: 'Geobridge (Beta)', status: 'live', panel: 'geobridge-settings', statusEl: 'geobridge-settings-status', kick: true, assignTeam: false },
-  test: { players: 3, create: {}, patch: { numRounds: 4, cardsToPlay: 6 } },
+  admin: { option: 'Geobridge', status: 'live', panel: 'auto' },
+  test: { players: 1, create: {}, patch: { numRounds: 4, cardsToPlay: 6 } },
 });
