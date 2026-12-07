@@ -134,7 +134,7 @@ function renderIntro() {
 }
 
 function scoreTable(withMe = true) {
-  const rows = R.computeScores(G);
+  const rows = R.computeScores(G).sort((a, b) => b.total - a.total);
   const lead = Math.max(...rows.map((r) => r.total));
   const m = me();
   return `<table class="sc"><thead><tr><th class="empty"></th>

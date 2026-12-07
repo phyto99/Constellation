@@ -38,11 +38,16 @@ table.sc td.team .cash { margin-left: 18px; color: #222; }
 table.sc td.total { font-weight: 700; color: var(--dark); }
 
 /* ---- map: full width, world view (graph view still renders via ?mode=graph, no UI control) ---- */
-.mapwrap { position: relative; padding: 8px 14px 0; }
+.mapwrap { position: relative; padding: 8px 14px 0; overflow-x: auto; }
 .map svg { display: block; width: 100%; height: auto; }
 .map.graph { background: #f4f2ee; border-radius: 6px; }
 .map.graph svg { max-width: 860px; margin: 0 auto; }
-.map.world { background: #f4f4f4; border-radius: 6px; overflow: hidden; }
+/* The map's own svg fills this box at 100% width, so its (correctly-proportioned) labels and dots
+   are only as big as this box is wide. Below ~1200px that reads small next to the rest of the UI's
+   fixed px sizes, so floor it there - on anything narrower, .mapwrap scrolls sideways instead of the
+   map shrinking further. Nothing about the drawing itself changes, so the label:dot ratio doesn't
+   either; raise the 1200px if it should still be bigger. */
+.map.world { background: #f4f4f4; border-radius: 6px; overflow: hidden; min-width: 1200px; }
 /* graph view */
 .edge { stroke: #c9c4b4; stroke-width: 2.4; }
 .map.world .edge { stroke: #6f6f6f; stroke-width: .8; }
@@ -94,7 +99,7 @@ input[type=number] { width: 96px; }
 .pager button:disabled { opacity: .25; cursor: default; }
 
 /* ---- painting cards: colour = region ---- */
-.cards { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; padding: 10px 12px 16px; }
+.cards { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-start; padding: 10px 12px 16px; }
 .card { --c: #0d63ae; --d: #08305a; --t: #cfe0ef; width: 123px; border: var(--bw) solid var(--c); background: #fff; padding: 5px 6px 4px; position: relative; font-size: 12px; transition: transform .15s; }
 .card.pick { cursor: pointer; }
 .card.pick:hover { transform: translateY(-3px); }
@@ -181,7 +186,7 @@ label.f { font-size: 13px; color: #555; display: flex; flex-direction: column; g
 .yours { margin-bottom: 22px; }
 .others { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 14px 0; }
 .tcol { display: flex; flex-direction: column; min-width: 120px; max-width: 100%; }
-.tcol .cards { justify-content: center; padding: 8px 6px 0; }
+.tcol .cards { justify-content: flex-start; padding: 8px 6px 0; }
 .tcol.mine { width: 100%; }
 
 #band-av { background: #fff; color: #555; font-weight: 800; font-size: 26px; padding: 10px 0 0; margin-top: 0; }
@@ -234,7 +239,6 @@ label.f { font-size: 13px; color: #555; display: flex; flex-direction: column; g
 .actrl { flex-wrap: wrap; }
 .actrl input { width: 100%; text-align: center; }
 
-.nominated .cards { justify-content: flex-start; }
 .card .foot b { color: inherit; font-weight: 600; }
 
 /* ---- Vickrey auction: plain, almost default-web controls; a ticking 3-decimal timer, an outlined see-through box ---- */
