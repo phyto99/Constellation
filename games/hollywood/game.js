@@ -27,6 +27,6 @@ defineGame({
   routes: [
     { use: '/hollywood', dir: 'games/hollywood' },     // /hollywood redirects to /hollywood/ (index.html), so the page's relative files resolve
   ],
-  admin: { option: 'Hollywood', status: 'live', panel: 'auto' },
+  admin: { option: 'Hollywood (Beta)', status: 'live', panel: 'auto' },
   test: { players: 1, create: { teams: 5, timers: false }, patch: { incrementSeconds: 5, openSeconds: 60 } },
 });

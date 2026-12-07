@@ -36,6 +36,6 @@ defineGame({
   routes: [
     { use: '/constellation3d', dir: 'games/constellation3d' },     // serves play.html/mapmaker.html/library.html and the library/ maps it reads
   ],
-  admin: { option: 'Constellation 3D', status: 'live', panel: 'auto' },
+  admin: { option: 'Constellation 3D (Beta)', status: 'live', panel: 'auto' },
   test: { players: 1, create: { nodes: 300, fill: 'volume' }, patch: { timer: 10, ships: 'hermes,athena,demeter,hermes' } },
 });

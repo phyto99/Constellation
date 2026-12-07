@@ -243,7 +243,7 @@ defineGame({
   routes: [
     { use: '/a4a', dir: 'games/a4a' },     // /a4a redirects to /a4a/ (index.html), so the page's relative files resolve
   ],
-  admin: { option: 'A4A', status: 'live', panel: 'auto' },
+  admin: { option: 'A4A (Beta)', status: 'live', panel: 'auto' },
   test: { players: 1, create: { teams: 5 }, patch: { batch: 4, rounds: 2 } },
 });
 
@@ -286,7 +286,7 @@ defineGame({
   routes: [
     { use: '/constellation3d', dir: 'games/constellation3d' },     // serves play.html/mapmaker.html/library.html and the library/ maps it reads
   ],
-  admin: { option: 'Constellation 3D', status: 'live', panel: 'auto' },
+  admin: { option: 'Constellation 3D (Beta)', status: 'live', panel: 'auto' },
   test: { players: 1, create: { nodes: 300, fill: 'volume' }, patch: { timer: 10, ships: 'hermes,athena,demeter,hermes' } },
 });
 
@@ -360,7 +360,7 @@ defineGame({
   routes: [
     { use: '/hollywood', dir: 'games/hollywood' },     // /hollywood redirects to /hollywood/ (index.html), so the page's relative files resolve
   ],
-  admin: { option: 'Hollywood', status: 'live', panel: 'auto' },
+  admin: { option: 'Hollywood (Beta)', status: 'live', panel: 'auto' },
   test: { players: 1, create: { teams: 5, timers: false }, patch: { incrementSeconds: 5, openSeconds: 60 } },
 });
 // </games:registry>

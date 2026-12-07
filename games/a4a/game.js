@@ -34,6 +34,6 @@ defineGame({
   routes: [
     { use: '/a4a', dir: 'games/a4a' },     // /a4a redirects to /a4a/ (index.html), so the page's relative files resolve
   ],
-  admin: { option: 'A4A', status: 'live', panel: 'auto' },
+  admin: { option: 'A4A (Beta)', status: 'live', panel: 'auto' },
   test: { players: 1, create: { teams: 5 }, patch: { batch: 4, rounds: 2 } },
 });
