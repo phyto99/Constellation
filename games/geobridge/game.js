@@ -24,6 +24,7 @@ defineGame({
     { key: 'alliancePenaltyAmount',type: 'number', label: 'Alliance Penalty',        default: 5,  min: 0, max: 50  },
     { key: 'bidPenaltyAmount',     type: 'number', label: 'Bid Penalty',             default: 20, min: 0, max: 100, step: 5 },
     { key: 'eclipseEnabled',       type: 'checkbox', label: 'Eclipse Enabled',       default: true },
+    { key: 'debugMode',            type: 'checkbox', label: 'Debug Mode', sublabel: 'Shows the legend and the data-driven-boundaries overlay', default: false },
     { key: 'seed',                 type: 'number', label: 'Seed', sublabel: '0 = a new deal every game; any other number replays that deal', default: 0, min: 0, max: 4294967295 },
   ],
   botContext: null,
@@ -33,6 +34,6 @@ defineGame({
     { get: '/geobridge/values.json', file: 'games/geobridge/values.json' },    // the numbers hands are decided by; the client shows the same ones
     { get: '/geobridge/*', file: 'geobridge/build/index.html' },
   ],
-  admin: { option: 'Geobridge', status: 'live', panel: 'auto' },
+  admin: { option: 'Geobridge (Beta)', status: 'live', panel: 'auto' },
   test: { players: 1, create: {}, patch: { numRounds: 4, cardsToPlay: 6 } },
 });
