@@ -99,7 +99,7 @@ input[type=number] { width: 96px; }
 .pager button:disabled { opacity: .25; cursor: default; }
 
 /* ---- painting cards: colour = region ---- */
-.cards { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-start; padding: 10px 12px 16px; }
+.cards { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; padding: 10px 12px 16px; }
 .card { --c: #0d63ae; --d: #08305a; --t: #cfe0ef; width: 123px; border: var(--bw) solid var(--c); background: #fff; padding: 5px 6px 4px; position: relative; font-size: 12px; transition: transform .15s; }
 .card.pick { cursor: pointer; }
 .card.pick:hover { transform: translateY(-3px); }
@@ -267,7 +267,7 @@ label.f { font-size: 13px; color: #555; display: flex; flex-direction: column; g
 .dk-p { font-size: 20px; color: #111; font-variant-numeric: tabular-nums; line-height: 1; }
 
 /* when the hammer falls: one slip, same space as the bidding area */
-.slipbox { margin-top: 8px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 4px 6px; font: 10px Arial, Helvetica, sans-serif; color: var(--dark, #8e8d93); border: 1px solid var(--main, #cfcfcf); background: color-mix(in srgb, var(--main, #cfcfcf) 12%, transparent); }
+.slipbox { margin-top: 8px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 2px 6px; font: 7px Arial, Helvetica, sans-serif; color: var(--dark, #8e8d93); border: 1px solid var(--main, #cfcfcf); background: color-mix(in srgb, var(--main, #cfcfcf) 12%, transparent); }
 
 /* ---- setup / admin: decks as removable pills ---- */
 .setup .wide { grid-column: 1 / -1; }

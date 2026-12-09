@@ -284,7 +284,9 @@ defineGame({
   botContext: null,
 
   routes: [
-    { use: '/constellation3d', dir: 'games/constellation3d' },     // serves play.html/mapmaker.html/library.html and the library/ maps it reads
+    // headers: 'coep' - admin.html (which frames library.html below the Map field) is cross-origin
+    // isolated, so this needs to carry the same headers or the browser refuses to load it in the iframe.
+    { use: '/constellation3d', dir: 'games/constellation3d', headers: 'coep' },     // serves play.html/mapmaker.html/library.html and the library/ maps it reads
   ],
   admin: { option: 'Constellation 3D (Beta)', status: 'live', panel: 'auto' },
   test: { players: 1, create: { nodes: 300, fill: 'volume' }, patch: { timer: 10, ships: 'hermes,athena,demeter,hermes' } },

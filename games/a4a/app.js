@@ -335,7 +335,7 @@ function radialSVG(lt, fresh) {
     let off = 0;
     return segs.map((x) => {
       const len = (100 * x[key]) / tot;
-      const c = `<circle class="seg" r="${radius}" fill="none" stroke="${G.teams[x.team].main}" stroke-width="${width}" pathLength="100" stroke-dasharray="${len} ${100 - len}" stroke-dashoffset="${-off}" style="--d:${len} ${100 - len}" data-tip="${G.teams[x.team].id} · ${code(x.city)}|$${Math.round(x.revenue * 1e6).toLocaleString('en-US')} earned|${Math.round(x.visits * 1e6).toLocaleString('en-US')} visits" transform="rotate(180)"></circle>`;
+      const c = `<circle class="seg" r="${radius}" fill="none" stroke="${G.teams[x.team].main}" stroke-width="${width}" pathLength="100" stroke-dasharray="${len} ${100 - len}" stroke-dashoffset="${-off}" style="--d:${len} ${100 - len}" data-tip="${G.teams[x.team].id} · ${code(x.city)}|$${Math.round(x.revenue * 1e6).toLocaleString('en-US')} earned|${Math.round(x.visits * 1e6).toLocaleString('en-US')} visits" transform="rotate(-90)"></circle>`;
       off += len;
       return c;
     }).join('');
